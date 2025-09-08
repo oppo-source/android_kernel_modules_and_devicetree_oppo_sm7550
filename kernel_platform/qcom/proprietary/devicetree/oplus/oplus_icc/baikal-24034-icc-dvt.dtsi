@@ -1,0 +1,182 @@
+//#ifdef OPLUS_FEATURE_ICC
+
+#include <dt-bindings/regulator/qcom,rpmh-regulator-levels.h>
+
+/* LDO L6F */
+&L6F {
+    regulator-min-microvolt = <1800000>;
+    regulator-max-microvolt = <1800000>;
+    com,init-voltage = <1800000>;
+    qcom,init-mode = <RPMH_REGULATOR_MODE_HPM>;
+};
+
+/* LDO L23B */
+&L23B {
+    regulator-min-microvolt = <1800000>;
+    regulator-max-microvolt = <1800000>;
+    com,init-voltage = <1800000>;
+    qcom,init-mode = <RPMH_REGULATOR_MODE_HPM>;
+};
+
+&tlmm {
+    qupv3_se14_spi_pins: qupv3_se14_spi_pins {
+      qupv3_se14_spi_miso_active: qupv3_se14_spi_miso_active {
+        mux {
+          pins = "gpio56";
+          function = "qup1_se6_l0";
+        };
+
+        config {
+          pins = "gpio56";
+          drive-strength = <6>;
+          bias-disable;
+        };
+      };
+
+      qupv3_se14_spi_mosi_active: qupv3_se14_spi_mosi_active {
+        mux {
+          pins = "gpio57";
+          function = "qup1_se6_l1";
+        };
+
+        config {
+          pins = "gpio57";
+          drive-strength = <6>;
+          bias-disable;
+        };
+      };
+
+      qupv3_se14_spi_clk_active: qupv3_se14_spi_clk_active {
+        mux {
+          pins = "gpio58";
+          function = "qup1_se6_l2";
+        };
+
+        config {
+          pins = "gpio58";
+          drive-strength = <6>;
+          bias-disable;
+        };
+      };
+
+      qupv3_se14_spi_cs_active: qupv3_se14_spi_cs_active {
+        mux {
+          pins = "gpio59";
+          function = "qup1_se6_l3";
+        };
+
+        config {
+          pins = "gpio59";
+          drive-strength = <6>;
+          bias-disable;
+        };
+      };
+
+      qupv3_se14_spi_sleep: qupv3_se14_spi_sleep {
+        mux {
+          pins = "gpio56", "gpio57",
+            "gpio58", "gpio59";
+          function = "gpio";
+        };
+
+        config {
+          pins = "gpio56", "gpio57",
+            "gpio58", "gpio59";
+          drive-strength = <2>;
+          bias-disable;
+        };
+      };
+    };
+
+    icc_plus_pins: icc_plus_pins {
+        icc_spi_goodpin_default: icc_spi_goodpin_default {
+            mux {
+                pins = "gpio127";
+                function = "gpio";
+            };
+            config {
+                pins = "gpio127";
+                drive-strength = <2>;
+                input-disable;
+                bias-disable;
+            };
+        };
+        icc_spi_readirq_default: icc_spi_readirq_default {
+            mux {
+                pins = "gpio69";
+                function = "gpio";
+            };
+            config {
+                pins = "gpio69";
+                drive-strength = <2>;
+                input-disable;
+                bias-disable;
+            };
+        };
+    };
+
+    icc_spi_goodpin_active: icc_spi_goodpin_active {
+        mux {
+            pins = "gpio127";
+            function = "gpio";
+        };
+        config {
+            pins = "gpio127";
+            drive-strength = <2>;
+            input-enable;
+            bias-disable;
+        };
+    };
+    icc_spi_readirq_active: icc_spi_readirq_active {
+        mux {
+            pins = "gpio69";
+            function = "gpio";
+        };
+        config {
+            pins = "gpio69";
+            drive-strength = <2>;
+            input-enable;
+            bias-disable;
+        };
+    };
+};
+
+&qupv3_se14_spi {
+    pinctrl-names = "default", "sleep";
+    pinctrl-0 = <&qupv3_se14_spi_mosi_active>, <&qupv3_se14_spi_miso_active>,
+        <&qupv3_se14_spi_clk_active>, <&qupv3_se14_spi_cs_active>;
+    pinctrl-1 = <&qupv3_se14_spi_sleep>;
+    status = "ok";
+    icc_spi_dev@0 {
+        compatible = "oplus,icc_mcu_dev";
+        spi-bus-id = <0>;
+        reg = <0xa98000 0x4000>;
+        interrupts = <69 0x2008>;
+        /* spi read irq */
+        spi-irq-gpio = <&tlmm 69 0x2008>;
+        icc,pwr-en-gpio = <&tlmm 20 GPIO_ACTIVE_HIGH>;
+        icc-vcc-power-type = <1>; /* GPIO */
+        vdd-supply = <&L23B>;
+        /* mcu runtime status irq */
+        icc,irq-gpio = <&tlmm 127 GPIO_ACTIVE_LOW>;
+        icc,rst-gpio = <&tlmm 60 GPIO_ACTIVE_HIGH>;
+        reset-r-pu-always-on = <0>;//pull-up resistor use always-on power or not
+        icc,bypass-gpio = <&tlmm 68 GPIO_ACTIVE_LOW>;
+        spi-max-frequency = <16000000>;
+        pinctrl-names = "default", "active";
+        pinctrl-0 = <&icc_spi_goodpin_default>, <&icc_spi_readirq_default>;
+        pinctrl-1 = <&icc_spi_goodpin_active>, <&icc_spi_readirq_active>;
+    };
+};
+
+/* ICC LOG UART */
+&qupv3_se4_2uart {
+    status = "ok";
+};
+
+&aliases{
+    spi14 = "/soc/qcom,qupv3_1_geni_se@ac0000/spi@a98000";
+    hsuart5 = "/soc/qcom,qupv3_0_geni_se@8c0000/qcom,qup_uart@890000";
+};
+//#endif /* ifdef OPLUS_FEATURE_ICC */
+//#endif
