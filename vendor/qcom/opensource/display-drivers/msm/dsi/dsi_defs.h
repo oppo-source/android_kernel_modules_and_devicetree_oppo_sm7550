@@ -744,6 +744,11 @@ struct dsi_host_common_cfg {
 	struct dsi_split_link_config split_link;
 	u32 byte_intf_clk_div;
 	u32 dma_sched_line;
+#ifdef OPLUS_FEATURE_DISPLAY
+	u32 dma_sched_line_60;
+	u32 dma_sched_line_90;
+	u32 dma_sched_line_120;
+#endif
 	u32 dma_sched_window;
 	u32 vpadding;
 	bool line_insertion_enable;
@@ -885,6 +890,16 @@ struct dsi_display_mode_priv_info {
 	u32 allowed_mode_switch;
 
 	bool disable_rsc_solver;
+#ifdef OPLUS_FEATURE_DISPLAY_ONSCREENFINGERPRINT
+		bool oplus_ofp_need_to_separate_backlight;
+		bool oplus_ofp_need_to_sync_data_in_aod_unlocking;
+		unsigned int oplus_ofp_backlight_on_period;
+		unsigned int oplus_ofp_hbm_on_period;
+		unsigned int oplus_ofp_aod_off_insert_black_frame;
+		unsigned int oplus_ofp_aod_off_black_frame_total_time;
+		unsigned int oplus_ofp_uiready_delay_frames;
+		unsigned int oplus_ofp_hbm_off_seed_on_delay_frames;
+#endif /* OPLUS_FEATURE_DISPLAY_ONSCREENFINGERPRINT */
 #ifdef OPLUS_FEATURE_DISPLAY
 	/* Add for apollo */
 	/* width & period of vsync may not conform to refresh rate
@@ -911,16 +926,6 @@ struct dsi_display_mode_priv_info {
 	unsigned int *oplus_adfr_hw_stabilize_frame_config_table;
 	unsigned int oplus_adfr_hw_stabilize_frame_config_table_count;
 #endif /* OPLUS_FEATURE_DISPLAY_HIGH_PRECISION */
-#ifdef OPLUS_FEATURE_DISPLAY_ONSCREENFINGERPRINT
-	bool oplus_ofp_need_to_separate_backlight;
-	bool oplus_ofp_need_to_sync_data_in_aod_unlocking;
-	unsigned int oplus_ofp_backlight_on_period;
-	unsigned int oplus_ofp_hbm_on_period;
-	unsigned int oplus_ofp_aod_off_insert_black_frame;
-	unsigned int oplus_ofp_aod_off_black_frame_total_time;
-	unsigned int oplus_ofp_uiready_delay_frames;
-	unsigned int oplus_ofp_hbm_off_seed_on_delay_frames;
-#endif /* OPLUS_FEATURE_DISPLAY_ONSCREENFINGERPRINT */
 };
 
 /**

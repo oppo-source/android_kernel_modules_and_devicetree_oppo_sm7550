@@ -81,18 +81,15 @@ enum panel_id{
 	TM,
 	P_3,
 	P_B,
-	TD4160,
 	TD4377,
-	TXD_ILI9883C,
-	DS_ILI9883C,
 	ILI9883C,
 	FT8057P,
 	P_7,
 	ILI7807S,
-	DJN,
-	CSOT_TD4376B,
-	P_D,
-	P_4,
+	DH_SOFT_LIGHT,
+	NT36532W,
+	HX,
+	P_7_2,
 	PANEL_NUM
 };
 
@@ -140,6 +137,8 @@ enum sensor_mode {
 	CCT_FACTORY_1024_GAIN,
 	CCT_FACTORY_2048_GAIN,
 	CCT_FACTORY_GAIN_NORMAL,
+	CCT_DARK_COUNT_CALI,
+	CCT_DARK_DELAY_CALI,
 };
 
 enum light_sensor_type {

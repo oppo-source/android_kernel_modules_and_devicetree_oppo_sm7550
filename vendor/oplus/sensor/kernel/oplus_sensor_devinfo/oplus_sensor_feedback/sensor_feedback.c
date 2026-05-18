@@ -21,10 +21,15 @@
 #include <linux/time64.h>
 #include <linux/kdev_t.h>
 #include <linux/vmalloc.h>
+#include <linux/version.h>
 #include "scp_helper.h"
 #include "sensor_feedback.h"
-#ifdef CONFIG_OPLUS_FEATURE_FEEDBACK
+#if IS_ENABLED(CONFIG_OPLUS_FEATURE_FEEDBACK)
 #include <soc/oplus/system/kernel_fb.h>
+#endif
+
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0))
+#define PDE_DATA(inode) pde_data(inode)
 #endif
 
 #define SENSOR_DEVICE_TYPE		"10002"
@@ -78,7 +83,14 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{ACCEL_DATA_BLOCK_ID, "device_acc_data_block", SENSOR_DEVICE_TYPE},
 	{ACCEL_SUB_DATA_BLOCK_ID, "device_sub_acc_data_block", SENSOR_DEVICE_TYPE},
 	{ACCEL_DATA_FULL_RANGE_ID, "device_acc_data_full_range", SENSOR_DEVICE_TYPE},
+	{ACCEL_SW_RESET_ID, "device_acc_sw_reset", SENSOR_DEVICE_TYPE},
+	{ACCEL_NO_DATA_ID, "device_acc_no_data", SENSOR_DEVICE_TYPE},
+	{ANY_MOTION_ENABLE_FAIL_ID, "device_any_motion_enable_fail", SENSOR_DEVICE_TYPE},
+	{ACCEL_CHANGE_FSR_FAIL_ID, "device_acc_change_fsr_fail", SENSOR_DEVICE_TYPE},
 
+	{ACCEL_SUB_I2C_ERR_ID, "device_acc_sub_i2c_err", SENSOR_DEVICE_TYPE},
+	{ACCEL_SUB_ESD_REST_ID, "device_acc_sub_esd_reset", SENSOR_DEVICE_TYPE},
+	{ACCEL_SUB_NO_DATA_ID, "device_acc_sub_no_data", SENSOR_DEVICE_TYPE},
 
 	{GYRO_INIT_FAIL_ID, "device_gyro_init_fail", SENSOR_DEVICE_TYPE},
 	{GYRO_I2C_ERR_ID, "device_gyro_i2c_err", SENSOR_DEVICE_TYPE},
@@ -89,6 +101,15 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{GYRO_ORIGIN_DATA_TO_ZERO_ID, "device_gyro_to_zero", SENSOR_DEBUG_DEVICE_TYPE},
 	{GYRO_CALI_DATA_ID, "device_gyro_cali_data", SENSOR_DEBUG_DEVICE_TYPE},
 	{GYRO_DATA_BLOCK_ID, "device_gyro_data_block", SENSOR_DEBUG_DEVICE_TYPE},
+	{GYRO_OTC_K_ID, "device_gyro_otc_k", SENSOR_DEVICE_TYPE},
+	{GYRO_OTC_B_ID, "device_gyro_otc_b", SENSOR_DEVICE_TYPE},
+	{GYRO_OTC_BIAS_ID, "device_gyro_otc_bias", SENSOR_DEVICE_TYPE},
+	{GYRO_OTC_TEMP_ID, "device_gyro_otc_temp", SENSOR_DEVICE_TYPE},
+	{GYRO_NO_DATA_ID, "device_gyro_no_data", SENSOR_DEVICE_TYPE},
+
+	{GYRO_SUB_NO_DATA_ID, "device_gyro_sub_no_data", SENSOR_DEVICE_TYPE},
+	{GYRO_SUB_DATA_BLOCK_ID, "device_gyro_sub_data_block", SENSOR_DEVICE_TYPE},
+	{GYRO_SUB_ESD_REST_ID, "device_gyro_sub_esd_reset", SENSOR_DEVICE_TYPE},
 
 	{MAG_INIT_FAIL_ID, "device_mag_init_fail", SENSOR_DEVICE_TYPE},
 	{MAG_I2C_ERR_ID, "device_mag_i2c_err", SENSOR_DEVICE_TYPE},
@@ -100,6 +121,8 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{MAG_CALI_DATA_ID, "device_mag_cali_data", SENSOR_DEBUG_DEVICE_TYPE},
 	{MAG_DATA_BLOCK_ID, "device_mag_data_block_data", SENSOR_DEBUG_DEVICE_TYPE},
 	{MAG_DATA_FULL_RANGE_ID, "device_mag_data_full_range", SENSOR_DEBUG_DEVICE_TYPE},
+	{MAG_NO_DATA_ID, "device_mag_no_data_range", SENSOR_DEVICE_TYPE},
+	{MAG_ENABLE_FAIL_ID, "device_mag_enable_fail_range", SENSOR_DEVICE_TYPE},
 
 
 	{SAR_INIT_FAIL_ID, "device_sar_init_fail", SENSOR_DEVICE_TYPE},
@@ -260,7 +283,7 @@ static ssize_t hal_info_store(struct device *dev,
 		strbuf);
 	pr_info("payload =%s\n", payload);
 
-#ifdef CONFIG_OPLUS_FEATURE_FEEDBACK
+#if IS_ENABLED(CONFIG_OPLUS_FEATURE_FEEDBACK)
 	oplus_kevent_fb(FB_SENSOR, g_fb_conf[index].fb_event_id, payload);
 #endif
 	return count;
@@ -410,7 +433,7 @@ static int parse_shr_info(struct sensor_fb_cxt *sensor_fb_cxt)
 				sensor_fb_cxt->fb_smem.event[count].count,
 				detail_buff);
 		pr_info("payload =%s\n", payload);
-#ifdef CONFIG_OPLUS_FEATURE_FEEDBACK
+#if IS_ENABLED(CONFIG_OPLUS_FEATURE_FEEDBACK)
 		oplus_kevent_fb(FB_SENSOR, g_fb_conf[index].fb_event_id, payload);
 #endif
 	}
@@ -453,7 +476,7 @@ static int sensor_report_thread(void *arg)
 		spin_unlock(&sensor_fb_cxt->rw_lock);
 	}
 
-	pr_info("step2 ret =%s\n", ret);
+	pr_info("step2 ret =%d\n", ret);
 	return ret;
 }
 
@@ -474,10 +497,16 @@ static ssize_t sensor_list_read_proc(struct file *file, char __user *buf,
 	return len;
 }
 
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0))
+static struct proc_ops sensor_list_fops = {
+	.proc_read = sensor_list_read_proc,
+};
+#else
 static struct file_operations sensor_list_fops = {
 	.owner = THIS_MODULE,
 	.read = sensor_list_read_proc,
 };
+#endif
 
 static int create_sensor_node(struct sensor_fb_cxt *sensor_fb_cxt)
 {

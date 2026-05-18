@@ -13,6 +13,7 @@
 #include <linux/kernel.h>
 #include <linux/major.h>
 #include <linux/module.h>
+#include <linux/version.h>
 
 static int oplus_sensor_attr_major = -1;
 static struct class *oplus_sensor_attr_class;
@@ -93,6 +94,8 @@ out:
     mutex_unlock(&oplus_sensor_attr_mtx);
     return err;
 }
+EXPORT_SYMBOL_GPL(oplus_sensor_attr_register);
+
 int oplus_sensor_attr_deregister(struct oplus_sensor_attr_t *misc)
 {
     if (WARN_ON(list_empty(&misc->list)))
@@ -106,6 +109,8 @@ int oplus_sensor_attr_deregister(struct oplus_sensor_attr_t *misc)
     oplus_sensor_event_deregister(misc->minor);
     return 0;
 }
+EXPORT_SYMBOL_GPL(oplus_sensor_attr_deregister);
+
 #if 0
 static char *sensor_attr_devnode(struct device *dev, umode_t *mode)
 {
@@ -116,8 +121,11 @@ static char *sensor_attr_devnode(struct device *dev, umode_t *mode)
 static int __init oplus_sensor_attr_init(void)
 {
     int err;
-
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0))
     oplus_sensor_attr_class = class_create(THIS_MODULE, "oplus_sensor");
+#else
+	oplus_sensor_attr_class = class_create("oplus_sensor");
+#endif
     err = PTR_ERR(oplus_sensor_attr_class);
     if (IS_ERR(oplus_sensor_attr_class)) {
         err = -EIO;
@@ -134,4 +142,7 @@ fail_printk:
     class_destroy(oplus_sensor_attr_class);
     return err;
 }
+
 subsys_initcall(oplus_sensor_attr_init);
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("sensor attribute driver");

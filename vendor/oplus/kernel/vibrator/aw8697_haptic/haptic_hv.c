@@ -29,6 +29,8 @@
 #include <linux/power_supply.h>
 #include <linux/vmalloc.h>
 #include <linux/pm_qos.h>
+#include <linux/pinctrl/consumer.h>
+#include <linux/pinctrl/pinctrl.h>
 #include <sound/core.h>
 #include <sound/pcm.h>
 #include <sound/pcm_params.h>
@@ -50,6 +52,14 @@
 #include "haptic_feedback.h"
 #endif
 
+#ifdef OPLUS_FEATURE_CHG_BASIC
+#include <soc/oplus/system/boot_mode.h>
+#endif
+
+#ifdef CONFIG_OPLUS_CHARGER_MTK
+#include <mt-plat/mtk_boot_common.h>
+#endif
+
 #define HAPTIC_HV_DRIVER_VERSION	"v0.0.0.13"
 /* add for DX-2 bringup */
 #define FW_ACTION_HOTPLUG 1
@@ -66,6 +76,8 @@ struct pm_qos_request aw_pm_qos_req_vb;
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0))
 #define PDE_DATA(inode) pde_data(inode)
 #endif
+
+static bool low_temp_low_soc_check(struct aw_haptic *aw_haptic);
 
 static void aw_pm_qos_enable(struct aw_haptic *aw_haptic, bool enabled)
 {
@@ -440,7 +452,7 @@ static char aw_rtp_name_150Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_fingerprint_effect7_RTP_116.bin"},
 	{"aw8697_fingerprint_effect8_RTP_117.bin"},
 	{"aw8697_breath_simulation_RTP_118.bin"},
-	{"aw8697_reserved_119.bin"},
+	{"aw8697_Telcel_Torreblanca_RTP_119.bin"},
 
 	{"aw8697_Miss_RTP_120.bin"},
 	{"aw8697_Scenic_RTP_121_150Hz.bin"},
@@ -590,7 +602,7 @@ static char aw_rtp_name_162Hz[][AW_RTP_NAME_MAX] = {
 
 	{"aw8697_high_temp_high_humidity_channel_RTP_51.bin"},
 	{"aw8697_old_steady_test_RTP_52.bin"},
-	{"aw8697_listen_pop_53.bin"},
+	{"aw8697_listen_pop_53_162Hz.bin"},
 	{"aw8697_desk_7_RTP_54_162Hz.bin"},
 	{"aw8697_nfc_10_RTP_55_162Hz.bin"},
 	{"aw8697_vibrator_remain_12_RTP_56.bin"},
@@ -642,11 +654,11 @@ static char aw_rtp_name_162Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Newfeeling_98_162HZ.bin"},
 	{"aw8697_nature_99_162HZ.bin"},
 
-	{"aw8697_soldier_first_kill_RTP_100.bin"},
-	{"aw8697_soldier_second_kill_RTP_101.bin"},
-	{"aw8697_soldier_third_kill_RTP_102.bin"},
-	{"aw8697_soldier_fourth_kill_RTP_103.bin"},
-	{"aw8697_soldier_fifth_kill_RTP_104.bin"},
+	{"aw8697_soldier_first_kill_RTP_100_162Hz.bin"},
+	{"aw8697_soldier_second_kill_RTP_101_162Hz.bin"},
+	{"aw8697_soldier_third_kill_RTP_102_162Hz.bin"},
+	{"aw8697_soldier_fourth_kill_RTP_103_162Hz.bin"},
+	{"aw8697_soldier_fifth_kill_RTP_104_162Hz.bin"},
 	{"aw8697_stepable_regulate_RTP_105_162Hz.bin"},
 	{"aw8697_voice_level_bar_edge_RTP_106_162Hz.bin"},
 	{"aw8697_strength_level_bar_edge_RTP_107_162Hz.bin"},
@@ -662,7 +674,7 @@ static char aw_rtp_name_162Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_fingerprint_effect7_RTP_116.bin"},
 	{"aw8697_fingerprint_effect8_RTP_117.bin"},
 	{"aw8697_breath_simulation_RTP_118_162Hz.bin"},
-	{"aw8697_reserved_119.bin"},
+	{"aw8697_Telcel_Torreblanca_RTP_119_162Hz.bin"},
 
 	{"aw8697_Miss_RTP_120.bin"},
 	{"aw8697_Scenic_RTP_121_162Hz.bin"},
@@ -686,14 +698,14 @@ static char aw_rtp_name_162Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Dream_RTP_139_162Hz.bin"},
 	{"aw8697_Relax_RTP_140_162Hz.bin"},
 	{"aw8697_Joy_channel_RTP_141_162Hz.bin"},
-	{"aw8697_weather_wind_RTP_142.bin"},
-	{"aw8697_weather_cloudy_RTP_143.bin"},
-	{"aw8697_weather_thunderstorm_RTP_144.bin"},
-	{"aw8697_weather_default_RTP_145.bin"},
-	{"aw8697_weather_sunny_RTP_146.bin"},
-	{"aw8697_weather_smog_RTP_147.bin"},
-	{"aw8697_weather_snow_RTP_148.bin"},
-	{"aw8697_weather_rain_RTP_149.bin"},
+	{"aw8697_weather_wind2_RTP_142_162Hz.bin"},
+	{"aw8697_weather_cloudy2_RTP_143_162Hz.bin"},
+	{"aw8697_weather_thunderstorm2_RTP_144_162Hz.bin"},
+	{"aw8697_weather_default_RTP_145_162Hz.bin"},
+	{"aw8697_weather_sunny2_RTP_146_162Hz.bin"},
+	{"aw8697_weather_smog2_RTP_147_162Hz.bin"},
+	{"aw8697_weather_snow2_RTP_148_162Hz.bin"},
+	{"aw8697_weather_rain2_RTP_149_162Hz.bin"},
 #endif
 
 	{"aw8697_Master_Notification_RTP_150_162Hz.bin"},
@@ -711,9 +723,9 @@ static char aw_rtp_name_162Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_realme_its_realme_RTP_161_162Hz.bin"},
 	{"aw8697_realme_tune_RTP_162_162Hz.bin"},
 	{"aw8697_realme_jingle_RTP_163_162Hz.bin"},
-	{"aw8697_reserved_164.bin"},
-	{"aw8697_reserved_165.bin"},
-	{"aw8697_reserved_166.bin"},
+	{"aw8697_realme_WanMeiShiJie_Save_RTP_164_162Hz.bin"},
+	{"aw8697_realme_WanMeiShiJie_Walker_RTP_165_162Hz.bin"},
+	{"aw8697_realme_WanMeiShiJie_GetUp_RTP_166_162Hz.bin"},
 	{"aw8697_reserved_167.bin"},
 	{"aw8697_reserved_168.bin"},
 	{"aw8697_reserved_169.bin"},
@@ -749,86 +761,86 @@ static char aw_rtp_name_162Hz[][AW_RTP_NAME_MAX] = {
 	{"alarm_Pacman_RTP_198.bin"},
 	{"notif_Pacman_RTP_199.bin"},
 	{"ringtone_Pacman_RTP_200.bin"},
-	{"ringtone_Alacrity_RTP_201.bin"},
-	{"ring_Amenity_RTP_202.bin"},
-	{"ringtone_Blues_RTP_203.bin"},
-	{"ring_Bounce_RTP_204.bin"},
-	{"ring_Calm_RTP_205.bin"},
-	{"ringtone_Cloud_RTP_206.bin"},
-	{"ringtone_Cyclotron_RTP_207.bin"},
-	{"ringtone_Distinct_RTP_208.bin"},
-	{"ringtone_Dynamic_RTP_209.bin"},
-	{"ringtone_Echo_RTP_210.bin"},
-	{"ringtone_Expect_RTP_211.bin"},
-	{"ringtone_Fanatical_RTP_212.bin"},
-	{"ringtone_Funky_RTP_213.bin"},
-	{"ringtone_Guitar_RTP_214.bin"},
-	{"ringtone_Harping_RTP_215.bin"},
-	{"ringtone_Highlight_RTP_216.bin"},
-	{"ringtone_Idyl_RTP_217.bin"},
-	{"ringtone_Innocence_RTP_218.bin"},
-	{"ringtone_Journey_RTP_219.bin"},
-	{"ringtone_Joyous_RTP_220.bin"},
-	{"ring_Lazy_RTP_221.bin"},
-	{"ringtone_Marimba_RTP_222.bin"},
-	{"ring_Mystical_RTP_223.bin"},
-	{"ringtone_Old_telephone_RTP_224.bin"},
-	{"ringtone_Oneplus_tune_RTP_225.bin"},
-	{"ringtone_Rhythm_RTP_226.bin"},
-	{"ringtone_Optimistic_RTP_227.bin"},
-	{"ringtone_Piano_RTP_228.bin"},
-	{"ring_Whirl_RTP_229.bin"},
+	{"ringtone_Alacrity_RTP_201_162Hz.bin"},
+	{"ring_Amenity_RTP_202_162Hz.bin"},
+	{"ringtone_Blues_RTP_203_162Hz.bin"},
+	{"ring_Bounce_RTP_204_162Hz.bin"},
+	{"ring_Calm_RTP_205_162Hz.bin"},
+	{"ringtone_Cloud_RTP_206_162Hz.bin"},
+	{"ringtone_Cyclotron_RTP_207_162Hz.bin"},
+	{"ringtone_Distinct_RTP_208_162Hz.bin"},
+	{"ringtone_Dynamic_RTP_209_162Hz.bin"},
+	{"ringtone_Echo_RTP_210_162Hz.bin"},
+	{"ringtone_Expect_RTP_211_162Hz.bin"},
+	{"ringtone_Fanatical_RTP_212_162Hz.bin"},
+	{"ringtone_Funky_RTP_213_162Hz.bin"},
+	{"ringtone_Guitar_RTP_214_162Hz.bin"},
+	{"ringtone_Harping_RTP_215_162Hz.bin"},
+	{"ringtone_Highlight_RTP_216_162Hz.bin"},
+	{"ringtone_Idyl_RTP_217_162Hz.bin"},
+	{"ringtone_Innocence_RTP_218_162Hz.bin"},
+	{"ringtone_Journey_RTP_219_162Hz.bin"},
+	{"ringtone_Joyous_RTP_220_162Hz.bin"},
+	{"ring_Lazy_RTP_221_162Hz.bin"},
+	{"ringtone_Marimba_RTP_222_162Hz.bin"},
+	{"ring_Mystical_RTP_223_162Hz.bin"},
+	{"ringtone_Old_telephone_RTP_224_162Hz.bin"},
+	{"ringtone_Oneplus_tune_RTP_225_162Hz.bin"},
+	{"ringtone_Rhythm_RTP_226_162Hz.bin"},
+	{"ringtone_Optimistic_RTP_227_162Hz.bin"},
+	{"ringtone_Piano_RTP_228_162Hz.bin"},
+	{"ring_Whirl_RTP_229_162Hz.bin"},
 	{"VZW_Alrwave_RTP_230.bin"},
 	{"t-jingle_RTP_231.bin"},
-	{"ringtone_Eager_232.bin"},
-	{"ringtone_Ebullition_233.bin"},
-	{"ringtone_Friendship_234.bin"},
-	{"ringtone_Jazz_life_RTP_235.bin"},
-	{"ringtone_Sun_glittering_RTP_236.bin"},
-	{"notif_Allay_RTP_237.bin"},
-	{"notif_Allusion_RTP_238.bin"},
-	{"notif_Amiable_RTP_239.bin"},
-	{"notif_Blare_RTP_240.bin"},
-	{"notif_Blissful_RTP_241.bin"},
-	{"notif_Brisk_RTP_242.bin"},
-	{"notif_Bubble_RTP_243.bin"},
-	{"notif_Cheerful_RTP_244.bin"},
-	{"notif_Clear_RTP_245.bin"},
-	{"notif_Comely_RTP_246.bin"},
-	{"notif_Cozy_RTP_247.bin"},
-	{"notif_Ding_RTP_248.bin"},
-	{"notif_Effervesce_RTP_249.bin"},
-	{"notif_Elegant_RTP_250.bin"},
-	{"notif_Free_RTP_251.bin"},
-	{"notif_Hallucination_RTP_252.bin"},
-	{"notif_Inbound_RTP_253.bin"},
-	{"notif_Light_RTP_254.bin"},
-	{"notif_Meet_RTP_255.bin"},
-	{"notif_Naivety_RTP_256.bin"},
-	{"notif_Quickly_RTP_257.bin"},
-	{"notif_Rhythm_RTP_258.bin"},
-	{"notif_Surprise_RTP_259.bin"},
-	{"notif_Twinkle_RTP_260.bin"},
+	{"ringtone_Eager_232_162Hz.bin"},
+	{"ringtone_Ebullition_233_162Hz.bin"},
+	{"ringtone_Friendship_234_162Hz.bin"},
+	{"ringtone_Jazz_life_RTP_235_162Hz.bin"},
+	{"ringtone_Sun_glittering_RTP_236_162Hz.bin"},
+	{"notif_Allay_RTP_237_162Hz.bin"},
+	{"notif_Allusion_RTP_238_162Hz.bin"},
+	{"notif_Amiable_RTP_239_162Hz.bin"},
+	{"notif_Blare_RTP_240_162Hz.bin"},
+	{"notif_Blissful_RTP_241_162Hz.bin"},
+	{"notif_Brisk_RTP_242_162Hz.bin"},
+	{"notif_Bubble_RTP_243_162Hz.bin"},
+	{"notif_Cheerful_RTP_244_162Hz.bin"},
+	{"notif_Clear_RTP_245_162Hz.bin"},
+	{"notif_Comely_RTP_246_162Hz.bin"},
+	{"notif_Cozy_RTP_247_162Hz.bin"},
+	{"notif_Ding_RTP_248_162Hz.bin"},
+	{"notif_Effervesce_RTP_249_162Hz.bin"},
+	{"notif_Elegant_RTP_250_162Hz.bin"},
+	{"notif_Free_RTP_251_162Hz.bin"},
+	{"notif_Hallucination_RTP_252_162Hz.bin"},
+	{"notif_Inbound_RTP_253_162Hz.bin"},
+	{"notif_Light_RTP_254_162Hz.bin"},
+	{"notif_Meet_RTP_255_162Hz.bin"},
+	{"notif_Naivety_RTP_256_162Hz.bin"},
+	{"notif_Quickly_RTP_257_162Hz.bin"},
+	{"notif_Rhythm_RTP_258_162Hz.bin"},
+	{"notif_Surprise_RTP_259_162Hz.bin"},
+	{"notif_Twinkle_RTP_260_162Hz.bin"},
 	{"Version_Alert_RTP_261.bin"},
-	{"alarm_Alarm_clock_RTP_262.bin"},
-	{"alarm_Beep_RTP_263.bin"},
-	{"alarm_Breeze_RTP_264.bin"},
-	{"alarm_Dawn_RTP_265.bin"},
-	{"alarm_Dream_RTP_266.bin"},
-	{"alarm_Fluttering_RTP_267.bin"},
-	{"alarm_Flyer_RTP_268.bin"},
-	{"alarm_Interesting_RTP_269.bin"},
-	{"alarm_Leisurely_RTP_270.bin"},
-	{"alarm_Memory_RTP_271.bin"},
-	{"alarm_Relieved_RTP_272.bin"},
-	{"alarm_Ripple_RTP_273.bin"},
-	{"alarm_Slowly_RTP_274.bin"},
-	{"alarm_spring_RTP_275.bin"},
-	{"alarm_Stars_RTP_276.bin"},
-	{"alarm_Surging_RTP_277.bin"},
-	{"alarm_tactfully_RTP_278.bin"},
-	{"alarm_The_wind_RTP_279.bin"},
-	{"alarm_Walking_in_the_rain_RTP_280.bin"},
+	{"alarm_Alarm_clock_RTP_262_162Hz.bin"},
+	{"alarm_Beep_RTP_263_162Hz.bin"},
+	{"alarm_Breeze_RTP_264_162Hz.bin"},
+	{"alarm_Dawn_RTP_265_162Hz.bin"},
+	{"alarm_Dream_RTP_266_162Hz.bin"},
+	{"alarm_Fluttering_RTP_267_162Hz.bin"},
+	{"alarm_Flyer_RTP_268_162Hz.bin"},
+	{"alarm_Interesting_RTP_269_162Hz.bin"},
+	{"alarm_Leisurely_RTP_270_162Hz.bin"},
+	{"alarm_Memory_RTP_271_162Hz.bin"},
+	{"alarm_Relieved_RTP_272_162Hz.bin"},
+	{"alarm_Ripple_RTP_273_162Hz.bin"},
+	{"alarm_Slowly_RTP_274_162Hz.bin"},
+	{"alarm_spring_RTP_275_162Hz.bin"},
+	{"alarm_Stars_RTP_276_162Hz.bin"},
+	{"alarm_Surging_RTP_277_162Hz.bin"},
+	{"alarm_tactfully_RTP_278_162Hz.bin"},
+	{"alarm_The_wind_RTP_279_162Hz.bin"},
+	{"alarm_Walking_in_the_rain_RTP_280_162Hz.bin"},
 	{"BoHaoPanAnJian_281.bin"},
 	{"BoHaoPanAnNiu_282.bin"},
 	{"BoHaoPanKuaiJie_283.bin"},
@@ -840,8 +852,8 @@ static char aw_rtp_name_162Hz[][AW_RTP_NAME_MAX] = {
 	{"YeJianMoShiDaZi_289.bin"},
 	{"YouXiSheZhiKuang_290.bin"},
 	{"ZhuanYeMoShi_291.bin"},
-	{"Climber_RTP_292.bin"},
-	{"Chase_RTP_293.bin"},
+	{"Climber_RTP_292_162Hz.bin"},
+	{"Chase_RTP_293_162Hz.bin"},
 	{"shuntai24k_rtp_294.bin"},
 	{"wentai24k_rtp_295.bin"},
 	{"20ms_RTP_296.bin"},
@@ -856,7 +868,7 @@ static char aw_rtp_name_162Hz[][AW_RTP_NAME_MAX] = {
 	{"200ms_RTP_305.bin"},
 	{"220ms_RTP_306.bin"},
 	{"240ms_RTP_307.bin"},
-	{"260ms_RTP_308.bin"},
+	{"260ms_RTP_308_162Hz.bin"},
 	{"280ms_RTP_309.bin"},
 	{"300ms_RTP_310.bin"},
 	{"320ms_RTP_311.bin"},
@@ -866,23 +878,23 @@ static char aw_rtp_name_162Hz[][AW_RTP_NAME_MAX] = {
 	{"400ms_RTP_315.bin"},
 	{"420ms_RTP_316.bin"},
 	{"440ms_RTP_317.bin"},
-	{"460ms_RTP_318.bin"},
+	{"460ms_RTP_318_162Hz.bin"},
 	{"480ms_RTP_319.bin"},
 	{"500ms_RTP_320.bin"},
 	{"AT500ms_RTP_321.bin"},
 
-	{"aw8697_reserved_322.bin"},
-	{"aw8697_reserved_323.bin"},
-	{"aw8697_reserved_324.bin"},
-	{"aw8697_reserved_325.bin"},
-	{"aw8697_reserved_326.bin"},
-	{"aw8697_reserved_327.bin"},
-	{"aw8697_reserved_328.bin"},
-	{"aw8697_reserved_329.bin"},
-	{"aw8697_reserved_330.bin"},
-	{"aw8697_reserved_331.bin"},
-	{"aw8697_reserved_332.bin"},
-	{"aw8697_reserved_333.bin"},
+	{"aw8697_weather_cloudy_RTP_322_162Hz.bin"},
+	{"aw8697_weather_cloudy3_RTP_323_162Hz.bin"},
+	{"aw8697_weather_cloudy4_RTP_324_162Hz.bin"},
+	{"aw8697_weather_smog_RTP_325_162Hz.bin"},
+	{"aw8697_weather_rain_RTP_326_162Hz.bin"},
+	{"aw8697_weather_snow_RTP_327_162Hz.bin"},
+	{"aw8697_weather_sunny_RTP_328_162Hz.bin"},
+	{"aw8697_weather_sunny3_RTP_329_162Hz.bin"},
+	{"aw8697_weather_sunny4_RTP_330_162Hz.bin"},
+	{"aw8697_weather_thunderstorm_RTP_331_162Hz.bin"},
+	{"aw8697_weather_thunderstorm3_RTP_332_162Hz.bin"},
+	{"aw8697_weather_wind_RTP_333_162Hz.bin"},
 	{"aw8697_reserved_334.bin"},
 	{"aw8697_reserved_335.bin"},
 	{"aw8697_reserved_336.bin"},
@@ -911,15 +923,15 @@ static char aw_rtp_name_162Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_reserved_359.bin"},
 	{"aw8697_reserved_360.bin"},
 	{"aw8697_reserved_361.bin"},
-	{"aw8697_CircleToSearch_RTP_362_162Hz.bin"},
+	{"aw8697_reserved_362.bin"},
 	{"aw8697_programs_clean_RTP_363_162Hz.bin"},
 	{"aw8697_notification_clean_RTP_364_162Hz.bin"},
 	{"aw8697_Threestagekey_RTP_365_162Hz.bin"},
-	{"aw8697_reserved_366.bin"},
-	{"aw8697_reserved_367.bin"},
-	{"aw8697_reserved_368.bin"},
-	{"aw8697_reserved_369.bin"},
-	{"aw8697_reserved_370.bin"},
+	{"aw8697_waltz_channel_RTP_366_162Hz.bin"},
+	{"aw8697_cut_channel_RTP_367_162Hz.bin"},
+	{"aw8697_clock_channel_RTP_368_162Hz.bin"},
+	{"aw8697_long_sound_channel_RTP_369_162Hz.bin"},
+	{"aw8697_short_channel_RTP_370_162Hz.bin"},
 
 	/* Add for OS14 Start */
 	{"aw8697_Nightsky_RTP_371_162Hz.bin"},
@@ -963,6 +975,23 @@ static char aw_rtp_name_162Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Rainsplash_RTP_409_162Hz.bin"},
 	{"aw8697_Raindrop_RTP_410_162Hz.bin"},
 	/* Add for OS14 End */
+	{"aw8697_custom_vibration_RTP_411_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_412_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_413_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_414_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_415_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_416_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_417_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_418_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_419_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_420_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_421_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_422_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_423_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_424_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_425_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_426_162Hz.bin"},
+	{"aw8697_custom_vibration_RTP_427_162Hz.bin"},
 };
 
 static char aw_rtp_name_166Hz[][AW_RTP_NAME_MAX] = {
@@ -1023,7 +1052,7 @@ static char aw_rtp_name_166Hz[][AW_RTP_NAME_MAX] = {
 
 	{"aw8697_high_temp_high_humidity_channel_RTP_51.bin"},
 	{"aw8697_old_steady_test_RTP_52.bin"},
-	{"aw8697_listen_pop_53.bin"},
+	{"aw8697_listen_pop_53_166Hz.bin"},
 	{"aw8697_desk_7_RTP_54_166Hz.bin"},
 	{"aw8697_nfc_10_RTP_55_166Hz.bin"},
 	{"aw8697_vibrator_remain_12_RTP_56.bin"},
@@ -1075,11 +1104,11 @@ static char aw_rtp_name_166Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Newfeeling_98_166HZ.bin"},
 	{"aw8697_nature_99_166HZ.bin"},
 
-	{"aw8697_soldier_first_kill_RTP_100.bin"},
-	{"aw8697_soldier_second_kill_RTP_101.bin"},
-	{"aw8697_soldier_third_kill_RTP_102.bin"},
-	{"aw8697_soldier_fourth_kill_RTP_103.bin"},
-	{"aw8697_soldier_fifth_kill_RTP_104.bin"},
+	{"aw8697_soldier_first_kill_RTP_100_166Hz.bin"},
+	{"aw8697_soldier_second_kill_RTP_101_166Hz.bin"},
+	{"aw8697_soldier_third_kill_RTP_102_166Hz.bin"},
+	{"aw8697_soldier_fourth_kill_RTP_103_166Hz.bin"},
+	{"aw8697_soldier_fifth_kill_RTP_104_166Hz.bin"},
 	{"aw8697_stepable_regulate_RTP_105_166Hz.bin"},
 	{"aw8697_voice_level_bar_edge_RTP_106_166Hz.bin"},
 	{"aw8697_strength_level_bar_edge_RTP_107_166Hz.bin"},
@@ -1095,7 +1124,7 @@ static char aw_rtp_name_166Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_fingerprint_effect7_RTP_116.bin"},
 	{"aw8697_fingerprint_effect8_RTP_117.bin"},
 	{"aw8697_breath_simulation_RTP_118_166Hz.bin"},
-	{"aw8697_reserved_119.bin"},
+	{"aw8697_Telcel_Torreblanca_RTP_119_166Hz.bin"},
 
 	{"aw8697_Miss_RTP_120.bin"},
 	{"aw8697_Scenic_RTP_121_166Hz.bin"},
@@ -1119,14 +1148,14 @@ static char aw_rtp_name_166Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Dream_RTP_139_166Hz.bin"},
 	{"aw8697_Relax_RTP_140_166Hz.bin"},
 	{"aw8697_Joy_channel_RTP_141_166Hz.bin"},
-	{"aw8697_weather_wind_RTP_142.bin"},
-	{"aw8697_weather_cloudy_RTP_143.bin"},
-	{"aw8697_weather_thunderstorm_RTP_144.bin"},
-	{"aw8697_weather_default_RTP_145.bin"},
-	{"aw8697_weather_sunny_RTP_146.bin"},
-	{"aw8697_weather_smog_RTP_147.bin"},
-	{"aw8697_weather_snow_RTP_148.bin"},
-	{"aw8697_weather_rain_RTP_149.bin"},
+	{"aw8697_weather_wind2_RTP_142_166Hz.bin"},
+	{"aw8697_weather_cloudy2_RTP_143_166Hz.bin"},
+	{"aw8697_weather_thunderstorm2_RTP_144_166Hz.bin"},
+	{"aw8697_weather_default_RTP_145_166Hz.bin"},
+	{"aw8697_weather_sunny2_RTP_146_166Hz.bin"},
+	{"aw8697_weather_smog2_RTP_147_166Hz.bin"},
+	{"aw8697_weather_snow2_RTP_148_166Hz.bin"},
+	{"aw8697_weather_rain2_RTP_149_166Hz.bin"},
 #endif
 
 	{"aw8697_Master_Notification_RTP_150_166Hz.bin"},
@@ -1144,9 +1173,9 @@ static char aw_rtp_name_166Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_realme_its_realme_RTP_161_166Hz.bin"},
 	{"aw8697_realme_tune_RTP_162_166Hz.bin"},
 	{"aw8697_realme_jingle_RTP_163_166Hz.bin"},
-	{"aw8697_reserved_164.bin"},
-	{"aw8697_reserved_165.bin"},
-	{"aw8697_reserved_166.bin"},
+	{"aw8697_realme_WanMeiShiJie_Save_RTP_164_166Hz.bin"},
+	{"aw8697_realme_WanMeiShiJie_Walker_RTP_165_166Hz.bin"},
+	{"aw8697_realme_WanMeiShiJie_GetUp_RTP_166_166Hz.bin"},
 	{"aw8697_reserved_167.bin"},
 	{"aw8697_reserved_168.bin"},
 	{"aw8697_reserved_169.bin"},
@@ -1182,86 +1211,86 @@ static char aw_rtp_name_166Hz[][AW_RTP_NAME_MAX] = {
 	{"alarm_Pacman_RTP_198.bin"},
 	{"notif_Pacman_RTP_199.bin"},
 	{"ringtone_Pacman_RTP_200.bin"},
-	{"ringtone_Alacrity_RTP_201.bin"},
-	{"ring_Amenity_RTP_202.bin"},
-	{"ringtone_Blues_RTP_203.bin"},
-	{"ring_Bounce_RTP_204.bin"},
-	{"ring_Calm_RTP_205.bin"},
-	{"ringtone_Cloud_RTP_206.bin"},
-	{"ringtone_Cyclotron_RTP_207.bin"},
-	{"ringtone_Distinct_RTP_208.bin"},
-	{"ringtone_Dynamic_RTP_209.bin"},
-	{"ringtone_Echo_RTP_210.bin"},
-	{"ringtone_Expect_RTP_211.bin"},
-	{"ringtone_Fanatical_RTP_212.bin"},
-	{"ringtone_Funky_RTP_213.bin"},
-	{"ringtone_Guitar_RTP_214.bin"},
-	{"ringtone_Harping_RTP_215.bin"},
-	{"ringtone_Highlight_RTP_216.bin"},
-	{"ringtone_Idyl_RTP_217.bin"},
-	{"ringtone_Innocence_RTP_218.bin"},
-	{"ringtone_Journey_RTP_219.bin"},
-	{"ringtone_Joyous_RTP_220.bin"},
-	{"ring_Lazy_RTP_221.bin"},
-	{"ringtone_Marimba_RTP_222.bin"},
-	{"ring_Mystical_RTP_223.bin"},
-	{"ringtone_Old_telephone_RTP_224.bin"},
-	{"ringtone_Oneplus_tune_RTP_225.bin"},
-	{"ringtone_Rhythm_RTP_226.bin"},
-	{"ringtone_Optimistic_RTP_227.bin"},
-	{"ringtone_Piano_RTP_228.bin"},
-	{"ring_Whirl_RTP_229.bin"},
+	{"ringtone_Alacrity_RTP_201_166Hz.bin"},
+	{"ring_Amenity_RTP_202_166Hz.bin"},
+	{"ringtone_Blues_RTP_203_166Hz.bin"},
+	{"ring_Bounce_RTP_204_166Hz.bin"},
+	{"ring_Calm_RTP_205_166Hz.bin"},
+	{"ringtone_Cloud_RTP_206_166Hz.bin"},
+	{"ringtone_Cyclotron_RTP_207_166Hz.bin"},
+	{"ringtone_Distinct_RTP_208_166Hz.bin"},
+	{"ringtone_Dynamic_RTP_209_166Hz.bin"},
+	{"ringtone_Echo_RTP_210_166Hz.bin"},
+	{"ringtone_Expect_RTP_211_166Hz.bin"},
+	{"ringtone_Fanatical_RTP_212_166Hz.bin"},
+	{"ringtone_Funky_RTP_213_166Hz.bin"},
+	{"ringtone_Guitar_RTP_214_166Hz.bin"},
+	{"ringtone_Harping_RTP_215_166Hz.bin"},
+	{"ringtone_Highlight_RTP_216_166Hz.bin"},
+	{"ringtone_Idyl_RTP_217_166Hz.bin"},
+	{"ringtone_Innocence_RTP_218_166Hz.bin"},
+	{"ringtone_Journey_RTP_219_166Hz.bin"},
+	{"ringtone_Joyous_RTP_220_166Hz.bin"},
+	{"ring_Lazy_RTP_221_166Hz.bin"},
+	{"ringtone_Marimba_RTP_222_166Hz.bin"},
+	{"ring_Mystical_RTP_223_166Hz.bin"},
+	{"ringtone_Old_telephone_RTP_224_166Hz.bin"},
+	{"ringtone_Oneplus_tune_RTP_225_166Hz.bin"},
+	{"ringtone_Rhythm_RTP_226_166Hz.bin"},
+	{"ringtone_Optimistic_RTP_227_166Hz.bin"},
+	{"ringtone_Piano_RTP_228_166Hz.bin"},
+	{"ring_Whirl_RTP_229_166Hz.bin"},
 	{"VZW_Alrwave_RTP_230.bin"},
 	{"t-jingle_RTP_231.bin"},
-	{"ringtone_Eager_232.bin"},
-	{"ringtone_Ebullition_233.bin"},
-	{"ringtone_Friendship_234.bin"},
-	{"ringtone_Jazz_life_RTP_235.bin"},
-	{"ringtone_Sun_glittering_RTP_236.bin"},
-	{"notif_Allay_RTP_237.bin"},
-	{"notif_Allusion_RTP_238.bin"},
-	{"notif_Amiable_RTP_239.bin"},
-	{"notif_Blare_RTP_240.bin"},
-	{"notif_Blissful_RTP_241.bin"},
-	{"notif_Brisk_RTP_242.bin"},
-	{"notif_Bubble_RTP_243.bin"},
-	{"notif_Cheerful_RTP_244.bin"},
-	{"notif_Clear_RTP_245.bin"},
-	{"notif_Comely_RTP_246.bin"},
-	{"notif_Cozy_RTP_247.bin"},
-	{"notif_Ding_RTP_248.bin"},
-	{"notif_Effervesce_RTP_249.bin"},
-	{"notif_Elegant_RTP_250.bin"},
-	{"notif_Free_RTP_251.bin"},
-	{"notif_Hallucination_RTP_252.bin"},
-	{"notif_Inbound_RTP_253.bin"},
-	{"notif_Light_RTP_254.bin"},
-	{"notif_Meet_RTP_255.bin"},
-	{"notif_Naivety_RTP_256.bin"},
-	{"notif_Quickly_RTP_257.bin"},
-	{"notif_Rhythm_RTP_258.bin"},
-	{"notif_Surprise_RTP_259.bin"},
-	{"notif_Twinkle_RTP_260.bin"},
+	{"ringtone_Eager_232_166Hz.bin"},
+	{"ringtone_Ebullition_233_166Hz.bin"},
+	{"ringtone_Friendship_234_166Hz.bin"},
+	{"ringtone_Jazz_life_RTP_235_166Hz.bin"},
+	{"ringtone_Sun_glittering_RTP_236_166Hz.bin"},
+	{"notif_Allay_RTP_237_166Hz.bin"},
+	{"notif_Allusion_RTP_238_166Hz.bin"},
+	{"notif_Amiable_RTP_239_166Hz.bin"},
+	{"notif_Blare_RTP_240_166Hz.bin"},
+	{"notif_Blissful_RTP_241_166Hz.bin"},
+	{"notif_Brisk_RTP_242_166Hz.bin"},
+	{"notif_Bubble_RTP_243_166Hz.bin"},
+	{"notif_Cheerful_RTP_244_166Hz.bin"},
+	{"notif_Clear_RTP_245_166Hz.bin"},
+	{"notif_Comely_RTP_246_166Hz.bin"},
+	{"notif_Cozy_RTP_247_166Hz.bin"},
+	{"notif_Ding_RTP_248_166Hz.bin"},
+	{"notif_Effervesce_RTP_249_166Hz.bin"},
+	{"notif_Elegant_RTP_250_166Hz.bin"},
+	{"notif_Free_RTP_251_166Hz.bin"},
+	{"notif_Hallucination_RTP_252_166Hz.bin"},
+	{"notif_Inbound_RTP_253_166Hz.bin"},
+	{"notif_Light_RTP_254_166Hz.bin"},
+	{"notif_Meet_RTP_255_166Hz.bin"},
+	{"notif_Naivety_RTP_256_166Hz.bin"},
+	{"notif_Quickly_RTP_257_166Hz.bin"},
+	{"notif_Rhythm_RTP_258_166Hz.bin"},
+	{"notif_Surprise_RTP_259_166Hz.bin"},
+	{"notif_Twinkle_RTP_260_166Hz.bin"},
 	{"Version_Alert_RTP_261.bin"},
-	{"alarm_Alarm_clock_RTP_262.bin"},
-	{"alarm_Beep_RTP_263.bin"},
-	{"alarm_Breeze_RTP_264.bin"},
-	{"alarm_Dawn_RTP_265.bin"},
-	{"alarm_Dream_RTP_266.bin"},
-	{"alarm_Fluttering_RTP_267.bin"},
-	{"alarm_Flyer_RTP_268.bin"},
-	{"alarm_Interesting_RTP_269.bin"},
-	{"alarm_Leisurely_RTP_270.bin"},
-	{"alarm_Memory_RTP_271.bin"},
-	{"alarm_Relieved_RTP_272.bin"},
-	{"alarm_Ripple_RTP_273.bin"},
-	{"alarm_Slowly_RTP_274.bin"},
-	{"alarm_spring_RTP_275.bin"},
-	{"alarm_Stars_RTP_276.bin"},
-	{"alarm_Surging_RTP_277.bin"},
-	{"alarm_tactfully_RTP_278.bin"},
-	{"alarm_The_wind_RTP_279.bin"},
-	{"alarm_Walking_in_the_rain_RTP_280.bin"},
+	{"alarm_Alarm_clock_RTP_262_166Hz.bin"},
+	{"alarm_Beep_RTP_263_166Hz.bin"},
+	{"alarm_Breeze_RTP_264_166Hz.bin"},
+	{"alarm_Dawn_RTP_265_166Hz.bin"},
+	{"alarm_Dream_RTP_266_166Hz.bin"},
+	{"alarm_Fluttering_RTP_267_166Hz.bin"},
+	{"alarm_Flyer_RTP_268_166Hz.bin"},
+	{"alarm_Interesting_RTP_269_166Hz.bin"},
+	{"alarm_Leisurely_RTP_270_166Hz.bin"},
+	{"alarm_Memory_RTP_271_166Hz.bin"},
+	{"alarm_Relieved_RTP_272_166Hz.bin"},
+	{"alarm_Ripple_RTP_273_166Hz.bin"},
+	{"alarm_Slowly_RTP_274_166Hz.bin"},
+	{"alarm_spring_RTP_275_166Hz.bin"},
+	{"alarm_Stars_RTP_276_166Hz.bin"},
+	{"alarm_Surging_RTP_277_166Hz.bin"},
+	{"alarm_tactfully_RTP_278_166Hz.bin"},
+	{"alarm_The_wind_RTP_279_166Hz.bin"},
+	{"alarm_Walking_in_the_rain_RTP_280_166Hz.bin"},
 	{"BoHaoPanAnJian_281.bin"},
 	{"BoHaoPanAnNiu_282.bin"},
 	{"BoHaoPanKuaiJie_283.bin"},
@@ -1273,8 +1302,8 @@ static char aw_rtp_name_166Hz[][AW_RTP_NAME_MAX] = {
 	{"YeJianMoShiDaZi_289.bin"},
 	{"YouXiSheZhiKuang_290.bin"},
 	{"ZhuanYeMoShi_291.bin"},
-	{"Climber_RTP_292.bin"},
-	{"Chase_RTP_293.bin"},
+	{"Climber_RTP_292_166Hz.bin"},
+	{"Chase_RTP_293_166Hz.bin"},
 	{"shuntai24k_rtp_294.bin"},
 	{"wentai24k_rtp_295.bin"},
 	{"20ms_RTP_296.bin"},
@@ -1289,7 +1318,7 @@ static char aw_rtp_name_166Hz[][AW_RTP_NAME_MAX] = {
 	{"200ms_RTP_305.bin"},
 	{"220ms_RTP_306.bin"},
 	{"240ms_RTP_307.bin"},
-	{"260ms_RTP_308.bin"},
+	{"260ms_RTP_308_166Hz.bin"},
 	{"280ms_RTP_309.bin"},
 	{"300ms_RTP_310.bin"},
 	{"320ms_RTP_311.bin"},
@@ -1299,23 +1328,23 @@ static char aw_rtp_name_166Hz[][AW_RTP_NAME_MAX] = {
 	{"400ms_RTP_315.bin"},
 	{"420ms_RTP_316.bin"},
 	{"440ms_RTP_317.bin"},
-	{"460ms_RTP_318.bin"},
+	{"460ms_RTP_318_166Hz.bin"},
 	{"480ms_RTP_319.bin"},
 	{"500ms_RTP_320.bin"},
 	{"AT500ms_RTP_321.bin"},
 
-	{"aw8697_reserved_322.bin"},
-	{"aw8697_reserved_323.bin"},
-	{"aw8697_reserved_324.bin"},
-	{"aw8697_reserved_325.bin"},
-	{"aw8697_reserved_326.bin"},
-	{"aw8697_reserved_327.bin"},
-	{"aw8697_reserved_328.bin"},
-	{"aw8697_reserved_329.bin"},
-	{"aw8697_reserved_330.bin"},
-	{"aw8697_reserved_331.bin"},
-	{"aw8697_reserved_332.bin"},
-	{"aw8697_reserved_333.bin"},
+	{"aw8697_weather_cloudy_RTP_322_166Hz.bin"},
+	{"aw8697_weather_cloudy3_RTP_323_166Hz.bin"},
+	{"aw8697_weather_cloudy4_RTP_324_166Hz.bin"},
+	{"aw8697_weather_smog_RTP_325_166Hz.bin"},
+	{"aw8697_weather_rain_RTP_326_166Hz.bin"},
+	{"aw8697_weather_snow_RTP_327_166Hz.bin"},
+	{"aw8697_weather_sunny_RTP_328_166Hz.bin"},
+	{"aw8697_weather_sunny3_RTP_329_166Hz.bin"},
+	{"aw8697_weather_sunny4_RTP_330_166Hz.bin"},
+	{"aw8697_weather_thunderstorm_RTP_331_166Hz.bin"},
+	{"aw8697_weather_thunderstorm3_RTP_332_166Hz.bin"},
+	{"aw8697_weather_wind_RTP_333_166Hz.bin"},
 	{"aw8697_reserved_334.bin"},
 	{"aw8697_reserved_335.bin"},
 	{"aw8697_reserved_336.bin"},
@@ -1344,15 +1373,15 @@ static char aw_rtp_name_166Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_reserved_359.bin"},
 	{"aw8697_reserved_360.bin"},
 	{"aw8697_reserved_361.bin"},
-	{"aw8697_CircleToSearch_RTP_362_166Hz.bin"},
+	{"aw8697_reserved_362.bin"},
 	{"aw8697_programs_clean_RTP_363_166Hz.bin"},
 	{"aw8697_notification_clean_RTP_364_166Hz.bin"},
 	{"aw8697_Threestagekey_RTP_365_166Hz.bin"},
-	{"aw8697_reserved_366.bin"},
-	{"aw8697_reserved_367.bin"},
-	{"aw8697_reserved_368.bin"},
-	{"aw8697_reserved_369.bin"},
-	{"aw8697_reserved_370.bin"},
+	{"aw8697_waltz_channel_RTP_366_166Hz.bin"},
+	{"aw8697_cut_channel_RTP_367_166Hz.bin"},
+	{"aw8697_clock_channel_RTP_368_166Hz.bin"},
+	{"aw8697_long_sound_channel_RTP_369_166Hz.bin"},
+	{"aw8697_short_channel_RTP_370_166Hz.bin"},
 
 	/* Add for OS14 Start */
 	{"aw8697_Nightsky_RTP_371_166Hz.bin"},
@@ -1396,6 +1425,23 @@ static char aw_rtp_name_166Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Rainsplash_RTP_409_166Hz.bin"},
 	{"aw8697_Raindrop_RTP_410_166Hz.bin"},
 	/* Add for OS14 End */
+	{"aw8697_custom_vibration_RTP_411_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_412_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_413_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_414_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_415_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_416_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_417_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_418_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_419_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_420_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_421_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_422_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_423_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_424_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_425_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_426_166Hz.bin"},
+	{"aw8697_custom_vibration_RTP_427_166Hz.bin"},
 };
 
 static char aw_rtp_name_174Hz[][AW_RTP_NAME_MAX] = {
@@ -1455,7 +1501,7 @@ static char aw_rtp_name_174Hz[][AW_RTP_NAME_MAX] = {
 
 	{"aw8697_high_temp_high_humidity_channel_RTP_51.bin"},
 	{"aw8697_old_steady_test_RTP_52.bin"},
-	{"aw8697_listen_pop_53.bin"},
+	{"aw8697_listen_pop_53_174Hz.bin"},
 	{"aw8697_desk_7_RTP_54_174Hz.bin"},
 	{"aw8697_nfc_10_RTP_55_174Hz.bin"},
 	{"aw8697_vibrator_remain_12_RTP_56.bin"},
@@ -1506,11 +1552,11 @@ static char aw_rtp_name_174Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Newfeeling_98_174HZ.bin"},
 	{"aw8697_nature_99_174HZ.bin"},
 
-	{"aw8697_soldier_first_kill_RTP_100.bin"},
-	{"aw8697_soldier_second_kill_RTP_101.bin"},
-	{"aw8697_soldier_third_kill_RTP_102.bin"},
-	{"aw8697_soldier_fourth_kill_RTP_103.bin"},
-	{"aw8697_soldier_fifth_kill_RTP_104.bin"},
+	{"aw8697_soldier_first_kill_RTP_100_174Hz.bin"},
+	{"aw8697_soldier_second_kill_RTP_101_174Hz.bin"},
+	{"aw8697_soldier_third_kill_RTP_102_174Hz.bin"},
+	{"aw8697_soldier_fourth_kill_RTP_103_174Hz.bin"},
+	{"aw8697_soldier_fifth_kill_RTP_104_174Hz.bin"},
 	{"aw8697_stepable_regulate_RTP_105_174Hz.bin"},
 	{"aw8697_voice_level_bar_edge_RTP_106_174Hz.bin"},
 	{"aw8697_strength_level_bar_edge_RTP_107_174Hz.bin"},
@@ -1526,7 +1572,7 @@ static char aw_rtp_name_174Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_fingerprint_effect7_RTP_116.bin"},
 	{"aw8697_fingerprint_effect8_RTP_117.bin"},
 	{"aw8697_breath_simulation_RTP_118_174Hz.bin"},
-	{"aw8697_reserved_119.bin"},
+	{"aw8697_Telcel_Torreblanca_RTP_119_174Hz.bin"},
 
 	{"aw8697_Miss_RTP_120.bin"},
 	{"aw8697_Scenic_RTP_121_174Hz.bin"},
@@ -1550,14 +1596,14 @@ static char aw_rtp_name_174Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Dream_RTP_139_174Hz.bin"},
 	{"aw8697_Relax_RTP_140_174Hz.bin"},
 	{"aw8697_Joy_channel_RTP_141_174Hz.bin"},
-	{"aw8697_weather_wind_RTP_142.bin"},
-	{"aw8697_weather_cloudy_RTP_143.bin"},
-	{"aw8697_weather_thunderstorm_RTP_144.bin"},
-	{"aw8697_weather_default_RTP_145.bin"},
-	{"aw8697_weather_sunny_RTP_146.bin"},
-	{"aw8697_weather_smog_RTP_147.bin"},
-	{"aw8697_weather_snow_RTP_148.bin"},
-	{"aw8697_weather_rain_RTP_149.bin"},
+	{"aw8697_weather_wind2_RTP_142_174Hz.bin"},
+	{"aw8697_weather_cloudy2_RTP_143_174Hz.bin"},
+	{"aw8697_weather_thunderstorm2_RTP_144_174Hz.bin"},
+	{"aw8697_weather_default_RTP_145_174Hz.bin"},
+	{"aw8697_weather_sunny2_RTP_146_174Hz.bin"},
+	{"aw8697_weather_smog2_RTP_147_174Hz.bin"},
+	{"aw8697_weather_snow2_RTP_148_174Hz.bin"},
+	{"aw8697_weather_rain2_RTP_149_174Hz.bin"},
 #endif
 
 	{"aw8697_Master_Notification_RTP_150_174Hz.bin"},
@@ -1575,9 +1621,9 @@ static char aw_rtp_name_174Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_realme_its_realme_RTP_161_174Hz.bin"},
 	{"aw8697_realme_tune_RTP_162_174Hz.bin"},
 	{"aw8697_realme_jingle_RTP_163_174Hz.bin"},
-	{"aw8697_reserved_164.bin"},
-	{"aw8697_reserved_165.bin"},
-	{"aw8697_reserved_166.bin"},
+	{"aw8697_realme_WanMeiShiJie_Save_RTP_164_174Hz.bin"},
+	{"aw8697_realme_WanMeiShiJie_Walker_RTP_165_174Hz.bin"},
+	{"aw8697_realme_WanMeiShiJie_GetUp_RTP_166_174Hz.bin"},
 	{"aw8697_reserved_167.bin"},
 	{"aw8697_reserved_168.bin"},
 	{"aw8697_reserved_169.bin"},
@@ -1613,86 +1659,86 @@ static char aw_rtp_name_174Hz[][AW_RTP_NAME_MAX] = {
 	{"alarm_Pacman_RTP_198.bin"},
 	{"notif_Pacman_RTP_199.bin"},
 	{"ringtone_Pacman_RTP_200.bin"},
-	{"ringtone_Alacrity_RTP_201.bin"},
-	{"ring_Amenity_RTP_202.bin"},
-	{"ringtone_Blues_RTP_203.bin"},
-	{"ring_Bounce_RTP_204.bin"},
-	{"ring_Calm_RTP_205.bin"},
-	{"ringtone_Cloud_RTP_206.bin"},
-	{"ringtone_Cyclotron_RTP_207.bin"},
-	{"ringtone_Distinct_RTP_208.bin"},
-	{"ringtone_Dynamic_RTP_209.bin"},
-	{"ringtone_Echo_RTP_210.bin"},
-	{"ringtone_Expect_RTP_211.bin"},
-	{"ringtone_Fanatical_RTP_212.bin"},
-	{"ringtone_Funky_RTP_213.bin"},
-	{"ringtone_Guitar_RTP_214.bin"},
-	{"ringtone_Harping_RTP_215.bin"},
-	{"ringtone_Highlight_RTP_216.bin"},
-	{"ringtone_Idyl_RTP_217.bin"},
-	{"ringtone_Innocence_RTP_218.bin"},
-	{"ringtone_Journey_RTP_219.bin"},
-	{"ringtone_Joyous_RTP_220.bin"},
-	{"ring_Lazy_RTP_221.bin"},
-	{"ringtone_Marimba_RTP_222.bin"},
-	{"ring_Mystical_RTP_223.bin"},
-	{"ringtone_Old_telephone_RTP_224.bin"},
-	{"ringtone_Oneplus_tune_RTP_225.bin"},
-	{"ringtone_Rhythm_RTP_226.bin"},
-	{"ringtone_Optimistic_RTP_227.bin"},
-	{"ringtone_Piano_RTP_228.bin"},
-	{"ring_Whirl_RTP_229.bin"},
+	{"ringtone_Alacrity_RTP_201_174Hz.bin"},
+	{"ring_Amenity_RTP_202_174Hz.bin"},
+	{"ringtone_Blues_RTP_203_174Hz.bin"},
+	{"ring_Bounce_RTP_204_174Hz.bin"},
+	{"ring_Calm_RTP_205_174Hz.bin"},
+	{"ringtone_Cloud_RTP_206_174Hz.bin"},
+	{"ringtone_Cyclotron_RTP_207_174Hz.bin"},
+	{"ringtone_Distinct_RTP_208_174Hz.bin"},
+	{"ringtone_Dynamic_RTP_209_174Hz.bin"},
+	{"ringtone_Echo_RTP_210_174Hz.bin"},
+	{"ringtone_Expect_RTP_211_174Hz.bin"},
+	{"ringtone_Fanatical_RTP_212_174Hz.bin"},
+	{"ringtone_Funky_RTP_213_174Hz.bin"},
+	{"ringtone_Guitar_RTP_214_174Hz.bin"},
+	{"ringtone_Harping_RTP_215_174Hz.bin"},
+	{"ringtone_Highlight_RTP_216_174Hz.bin"},
+	{"ringtone_Idyl_RTP_217_174Hz.bin"},
+	{"ringtone_Innocence_RTP_218_174Hz.bin"},
+	{"ringtone_Journey_RTP_219_174Hz.bin"},
+	{"ringtone_Joyous_RTP_220_174Hz.bin"},
+	{"ring_Lazy_RTP_221_174Hz.bin"},
+	{"ringtone_Marimba_RTP_222_174Hz.bin"},
+	{"ring_Mystical_RTP_223_174Hz.bin"},
+	{"ringtone_Old_telephone_RTP_224_174Hz.bin"},
+	{"ringtone_Oneplus_tune_RTP_225_174Hz.bin"},
+	{"ringtone_Rhythm_RTP_226_174Hz.bin"},
+	{"ringtone_Optimistic_RTP_227_174Hz.bin"},
+	{"ringtone_Piano_RTP_228_174Hz.bin"},
+	{"ring_Whirl_RTP_229_174Hz.bin"},
 	{"VZW_Alrwave_RTP_230.bin"},
 	{"t-jingle_RTP_231.bin"},
-	{"ringtone_Eager_232.bin"},
-	{"ringtone_Ebullition_233.bin"},
-	{"ringtone_Friendship_234.bin"},
-	{"ringtone_Jazz_life_RTP_235.bin"},
-	{"ringtone_Sun_glittering_RTP_236.bin"},
-	{"notif_Allay_RTP_237.bin"},
-	{"notif_Allusion_RTP_238.bin"},
-	{"notif_Amiable_RTP_239.bin"},
-	{"notif_Blare_RTP_240.bin"},
-	{"notif_Blissful_RTP_241.bin"},
-	{"notif_Brisk_RTP_242.bin"},
-	{"notif_Bubble_RTP_243.bin"},
-	{"notif_Cheerful_RTP_244.bin"},
-	{"notif_Clear_RTP_245.bin"},
-	{"notif_Comely_RTP_246.bin"},
-	{"notif_Cozy_RTP_247.bin"},
-	{"notif_Ding_RTP_248.bin"},
-	{"notif_Effervesce_RTP_249.bin"},
-	{"notif_Elegant_RTP_250.bin"},
-	{"notif_Free_RTP_251.bin"},
-	{"notif_Hallucination_RTP_252.bin"},
-	{"notif_Inbound_RTP_253.bin"},
-	{"notif_Light_RTP_254.bin"},
-	{"notif_Meet_RTP_255.bin"},
-	{"notif_Naivety_RTP_256.bin"},
-	{"notif_Quickly_RTP_257.bin"},
-	{"notif_Rhythm_RTP_258.bin"},
-	{"notif_Surprise_RTP_259.bin"},
-	{"notif_Twinkle_RTP_260.bin"},
+	{"ringtone_Eager_232_174Hz.bin"},
+	{"ringtone_Ebullition_233_174Hz.bin"},
+	{"ringtone_Friendship_234_174Hz.bin"},
+	{"ringtone_Jazz_life_RTP_235_174Hz.bin"},
+	{"ringtone_Sun_glittering_RTP_236_174Hz.bin"},
+	{"notif_Allay_RTP_237_174Hz.bin"},
+	{"notif_Allusion_RTP_238_174Hz.bin"},
+	{"notif_Amiable_RTP_239_174Hz.bin"},
+	{"notif_Blare_RTP_240_174Hz.bin"},
+	{"notif_Blissful_RTP_241_174Hz.bin"},
+	{"notif_Brisk_RTP_242_174Hz.bin"},
+	{"notif_Bubble_RTP_243_174Hz.bin"},
+	{"notif_Cheerful_RTP_244_174Hz.bin"},
+	{"notif_Clear_RTP_245_174Hz.bin"},
+	{"notif_Comely_RTP_246_174Hz.bin"},
+	{"notif_Cozy_RTP_247_174Hz.bin"},
+	{"notif_Ding_RTP_248_174Hz.bin"},
+	{"notif_Effervesce_RTP_249_174Hz.bin"},
+	{"notif_Elegant_RTP_250_174Hz.bin"},
+	{"notif_Free_RTP_251_174Hz.bin"},
+	{"notif_Hallucination_RTP_252_174Hz.bin"},
+	{"notif_Inbound_RTP_253_174Hz.bin"},
+	{"notif_Light_RTP_254_174Hz.bin"},
+	{"notif_Meet_RTP_255_174Hz.bin"},
+	{"notif_Naivety_RTP_256_174Hz.bin"},
+	{"notif_Quickly_RTP_257_174Hz.bin"},
+	{"notif_Rhythm_RTP_258_174Hz.bin"},
+	{"notif_Surprise_RTP_259_174Hz.bin"},
+	{"notif_Twinkle_RTP_260_174Hz.bin"},
 	{"Version_Alert_RTP_261.bin"},
-	{"alarm_Alarm_clock_RTP_262.bin"},
-	{"alarm_Beep_RTP_263.bin"},
-	{"alarm_Breeze_RTP_264.bin"},
-	{"alarm_Dawn_RTP_265.bin"},
-	{"alarm_Dream_RTP_266.bin"},
-	{"alarm_Fluttering_RTP_267.bin"},
-	{"alarm_Flyer_RTP_268.bin"},
-	{"alarm_Interesting_RTP_269.bin"},
-	{"alarm_Leisurely_RTP_270.bin"},
-	{"alarm_Memory_RTP_271.bin"},
-	{"alarm_Relieved_RTP_272.bin"},
-	{"alarm_Ripple_RTP_273.bin"},
-	{"alarm_Slowly_RTP_274.bin"},
-	{"alarm_spring_RTP_275.bin"},
-	{"alarm_Stars_RTP_276.bin"},
-	{"alarm_Surging_RTP_277.bin"},
-	{"alarm_tactfully_RTP_278.bin"},
-	{"alarm_The_wind_RTP_279.bin"},
-	{"alarm_Walking_in_the_rain_RTP_280.bin"},
+	{"alarm_Alarm_clock_RTP_262_174Hz.bin"},
+	{"alarm_Beep_RTP_263_174Hz.bin"},
+	{"alarm_Breeze_RTP_264_174Hz.bin"},
+	{"alarm_Dawn_RTP_265_174Hz.bin"},
+	{"alarm_Dream_RTP_266_174Hz.bin"},
+	{"alarm_Fluttering_RTP_267_174Hz.bin"},
+	{"alarm_Flyer_RTP_268_174Hz.bin"},
+	{"alarm_Interesting_RTP_269_174Hz.bin"},
+	{"alarm_Leisurely_RTP_270_174Hz.bin"},
+	{"alarm_Memory_RTP_271_174Hz.bin"},
+	{"alarm_Relieved_RTP_272_174Hz.bin"},
+	{"alarm_Ripple_RTP_273_174Hz.bin"},
+	{"alarm_Slowly_RTP_274_174Hz.bin"},
+	{"alarm_spring_RTP_275_174Hz.bin"},
+	{"alarm_Stars_RTP_276_174Hz.bin"},
+	{"alarm_Surging_RTP_277_174Hz.bin"},
+	{"alarm_tactfully_RTP_278_174Hz.bin"},
+	{"alarm_The_wind_RTP_279_174Hz.bin"},
+	{"alarm_Walking_in_the_rain_RTP_280_174Hz.bin"},
 	{"BoHaoPanAnJian_281.bin"},
 	{"BoHaoPanAnNiu_282.bin"},
 	{"BoHaoPanKuaiJie_283.bin"},
@@ -1704,8 +1750,8 @@ static char aw_rtp_name_174Hz[][AW_RTP_NAME_MAX] = {
 	{"YeJianMoShiDaZi_289.bin"},
 	{"YouXiSheZhiKuang_290.bin"},
 	{"ZhuanYeMoShi_291.bin"},
-	{"Climber_RTP_292.bin"},
-	{"Chase_RTP_293.bin"},
+	{"Climber_RTP_292_174Hz.bin"},
+	{"Chase_RTP_293_174Hz.bin"},
 	{"shuntai24k_rtp_294.bin"},
 	{"wentai24k_rtp_295.bin"},
 	{"20ms_RTP_296.bin"},
@@ -1720,7 +1766,7 @@ static char aw_rtp_name_174Hz[][AW_RTP_NAME_MAX] = {
 	{"200ms_RTP_305.bin"},
 	{"220ms_RTP_306.bin"},
 	{"240ms_RTP_307.bin"},
-	{"260ms_RTP_308.bin"},
+	{"260ms_RTP_308_174Hz.bin"},
 	{"280ms_RTP_309.bin"},
 	{"300ms_RTP_310.bin"},
 	{"320ms_RTP_311.bin"},
@@ -1729,24 +1775,24 @@ static char aw_rtp_name_174Hz[][AW_RTP_NAME_MAX] = {
 	{"380ms_RTP_314.bin"},
 	{"400ms_RTP_315.bin"},
 	{"420ms_RTP_316.bin"},
-	{"440ms_RTP_317.bin"},
+	{"440ms_RTP_317_174Hz.bin"},
 	{"460ms_RTP_318.bin"},
 	{"480ms_RTP_319.bin"},
 	{"500ms_RTP_320.bin"},
 	{"AT500ms_RTP_321.bin"},
 
-	{"aw8697_reserved_322.bin"},
-	{"aw8697_reserved_323.bin"},
-	{"aw8697_reserved_324.bin"},
-	{"aw8697_reserved_325.bin"},
-	{"aw8697_reserved_326.bin"},
-	{"aw8697_reserved_327.bin"},
-	{"aw8697_reserved_328.bin"},
-	{"aw8697_reserved_329.bin"},
-	{"aw8697_reserved_330.bin"},
-	{"aw8697_reserved_331.bin"},
-	{"aw8697_reserved_332.bin"},
-	{"aw8697_reserved_333.bin"},
+	{"aw8697_weather_cloudy_RTP_322_174Hz.bin"},
+	{"aw8697_weather_cloudy3_RTP_323_174Hz.bin"},
+	{"aw8697_weather_cloudy4_RTP_324_174Hz.bin"},
+	{"aw8697_weather_smog_RTP_325_174Hz.bin"},
+	{"aw8697_weather_rain_RTP_326_174Hz.bin"},
+	{"aw8697_weather_snow_RTP_327_174Hz.bin"},
+	{"aw8697_weather_sunny_RTP_328_174Hz.bin"},
+	{"aw8697_weather_sunny3_RTP_329_174Hz.bin"},
+	{"aw8697_weather_sunny4_RTP_330_174Hz.bin"},
+	{"aw8697_weather_thunderstorm_RTP_331_174Hz.bin"},
+	{"aw8697_weather_thunderstorm3_RTP_332_174Hz.bin"},
+	{"aw8697_weather_wind_RTP_333_174Hz.bin"},
 	{"aw8697_reserved_334.bin"},
 	{"aw8697_reserved_335.bin"},
 	{"aw8697_reserved_336.bin"},
@@ -1775,15 +1821,15 @@ static char aw_rtp_name_174Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_reserved_359.bin"},
 	{"aw8697_reserved_360.bin"},
 	{"aw8697_reserved_361.bin"},
-	{"aw8697_CircleToSearch_RTP_362_174Hz.bin"},
+	{"aw8697_reserved_362.bin"},
 	{"aw8697_programs_clean_RTP_363_174Hz.bin"},
 	{"aw8697_notification_clean_RTP_364_174Hz.bin"},
 	{"aw8697_Threestagekey_RTP_365_174Hz.bin"},
-	{"aw8697_reserved_366.bin"},
-	{"aw8697_reserved_367.bin"},
-	{"aw8697_reserved_368.bin"},
-	{"aw8697_reserved_369.bin"},
-	{"aw8697_reserved_370.bin"},
+	{"aw8697_waltz_channel_RTP_366_174Hz.bin"},
+	{"aw8697_cut_channel_RTP_367_174Hz.bin"},
+	{"aw8697_clock_channel_RTP_368_174Hz.bin"},
+	{"aw8697_long_sound_channel_RTP_369_174Hz.bin"},
+	{"aw8697_short_channel_RTP_370_174Hz.bin"},
 
 	/* Add for OS14 Start */
 	{"aw8697_Nightsky_RTP_371_174Hz.bin"},
@@ -1827,6 +1873,23 @@ static char aw_rtp_name_174Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Rainsplash_RTP_409_174Hz.bin"},
 	{"aw8697_Raindrop_RTP_410_174Hz.bin"},
 	/* Add for OS14 End */
+	{"aw8697_custom_vibration_RTP_411_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_412_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_413_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_414_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_415_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_416_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_417_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_418_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_419_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_420_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_421_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_422_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_423_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_424_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_425_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_426_174Hz.bin"},
+	{"aw8697_custom_vibration_RTP_427_174Hz.bin"},
 };
 
 static char aw_rtp_name_178Hz[][AW_RTP_NAME_MAX] = {
@@ -1887,7 +1950,7 @@ static char aw_rtp_name_178Hz[][AW_RTP_NAME_MAX] = {
 
 	{"aw8697_high_temp_high_humidity_channel_RTP_51.bin"},
 	{"aw8697_old_steady_test_RTP_52.bin"},
-	{"aw8697_listen_pop_53.bin"},
+	{"aw8697_listen_pop_53_178Hz.bin"},
 	{"aw8697_desk_7_RTP_54_178Hz.bin"},
 	{"aw8697_nfc_10_RTP_55_178Hz.bin"},
 	{"aw8697_vibrator_remain_12_RTP_56.bin"},
@@ -1939,12 +2002,12 @@ static char aw_rtp_name_178Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Newfeeling_98_178HZ.bin"},
 	{"aw8697_nature_99_178HZ.bin"},
 
-	{"aw8697_soldier_first_kill_RTP_100.bin"},
-	{"aw8697_soldier_second_kill_RTP_101.bin"},
-	{"aw8697_soldier_third_kill_RTP_102.bin"},
-	{"aw8697_soldier_fourth_kill_RTP_103.bin"},
+	{"aw8697_soldier_first_kill_RTP_100_178Hz.bin"},
+	{"aw8697_soldier_second_kill_RTP_101_178Hz.bin"},
+	{"aw8697_soldier_third_kill_RTP_102_178Hz.bin"},
+	{"aw8697_soldier_fourth_kill_RTP_103_178Hz.bin"},
 	{"aw8697_soldier_fifth_kill_RTP_104_178Hz.bin"},
-	{"aw8697_stepable_regulate_RTP_105.bin"},
+	{"aw8697_stepable_regulate_RTP_105_178Hz.bin"},
 	{"aw8697_voice_level_bar_edge_RTP_106_178Hz.bin"},
 	{"aw8697_strength_level_bar_edge_RTP_107_178Hz.bin"},
 	{"aw8697_charging_simulation_RTP_108_178Hz.bin"},
@@ -1959,7 +2022,7 @@ static char aw_rtp_name_178Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_fingerprint_effect7_RTP_116.bin"},
 	{"aw8697_fingerprint_effect8_RTP_117.bin"},
 	{"aw8697_breath_simulation_RTP_118_178Hz.bin"},
-	{"aw8697_reserved_119.bin"},
+	{"aw8697_Telcel_Torreblanca_RTP_119_178Hz.bin"},
 
 	{"aw8697_Miss_RTP_120.bin"},
 	{"aw8697_Scenic_RTP_121_178Hz.bin"},
@@ -1983,14 +2046,14 @@ static char aw_rtp_name_178Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Dream_RTP_139_178Hz.bin"},
 	{"aw8697_Relax_RTP_140_178Hz.bin"},
 	{"aw8697_Joy_channel_RTP_141_178Hz.bin"},
-	{"aw8697_weather_wind_RTP_142.bin"},
-	{"aw8697_weather_cloudy_RTP_143.bin"},
-	{"aw8697_weather_thunderstorm_RTP_144.bin"},
-	{"aw8697_weather_default_RTP_145.bin"},
-	{"aw8697_weather_sunny_RTP_146.bin"},
-	{"aw8697_weather_smog_RTP_147.bin"},
-	{"aw8697_weather_snow_RTP_148.bin"},
-	{"aw8697_weather_rain_RTP_149.bin"},
+	{"aw8697_weather_wind2_RTP_142_178Hz.bin"},
+	{"aw8697_weather_cloudy2_RTP_143_178Hz.bin"},
+	{"aw8697_weather_thunderstorm2_RTP_144_178Hz.bin"},
+	{"aw8697_weather_default_RTP_145_178Hz.bin"},
+	{"aw8697_weather_sunny2_RTP_146_178Hz.bin"},
+	{"aw8697_weather_smog2_RTP_147_178Hz.bin"},
+	{"aw8697_weather_snow2_RTP_148_178Hz.bin"},
+	{"aw8697_weather_rain2_RTP_149_178Hz.bin"},
 #endif
 
 	{"aw8697_Master_Notification_RTP_150_178Hz.bin"},
@@ -2008,9 +2071,9 @@ static char aw_rtp_name_178Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_realme_its_realme_RTP_161_178Hz.bin"},
 	{"aw8697_realme_tune_RTP_162_178Hz.bin"},
 	{"aw8697_realme_jingle_RTP_163_178Hz.bin"},
-	{"aw8697_reserved_164.bin"},
-	{"aw8697_reserved_165.bin"},
-	{"aw8697_reserved_166.bin"},
+	{"aw8697_realme_WanMeiShiJie_Save_RTP_164_178Hz.bin"},
+	{"aw8697_realme_WanMeiShiJie_Walker_RTP_165_178Hz.bin"},
+	{"aw8697_realme_WanMeiShiJie_GetUp_RTP_166_178Hz.bin"},
 	{"aw8697_reserved_167.bin"},
 	{"aw8697_reserved_168.bin"},
 	{"aw8697_reserved_169.bin"},
@@ -2046,86 +2109,86 @@ static char aw_rtp_name_178Hz[][AW_RTP_NAME_MAX] = {
 	{"alarm_Pacman_RTP_198.bin"},
 	{"notif_Pacman_RTP_199.bin"},
 	{"ringtone_Pacman_RTP_200.bin"},
-	{"ringtone_Alacrity_RTP_201.bin"},
-	{"ring_Amenity_RTP_202.bin"},
-	{"ringtone_Blues_RTP_203.bin"},
-	{"ring_Bounce_RTP_204.bin"},
-	{"ring_Calm_RTP_205.bin"},
-	{"ringtone_Cloud_RTP_206.bin"},
-	{"ringtone_Cyclotron_RTP_207.bin"},
-	{"ringtone_Distinct_RTP_208.bin"},
-	{"ringtone_Dynamic_RTP_209.bin"},
-	{"ringtone_Echo_RTP_210.bin"},
-	{"ringtone_Expect_RTP_211.bin"},
-	{"ringtone_Fanatical_RTP_212.bin"},
-	{"ringtone_Funky_RTP_213.bin"},
-	{"ringtone_Guitar_RTP_214.bin"},
-	{"ringtone_Harping_RTP_215.bin"},
-	{"ringtone_Highlight_RTP_216.bin"},
-	{"ringtone_Idyl_RTP_217.bin"},
-	{"ringtone_Innocence_RTP_218.bin"},
-	{"ringtone_Journey_RTP_219.bin"},
-	{"ringtone_Joyous_RTP_220.bin"},
-	{"ring_Lazy_RTP_221.bin"},
-	{"ringtone_Marimba_RTP_222.bin"},
-	{"ring_Mystical_RTP_223.bin"},
-	{"ringtone_Old_telephone_RTP_224.bin"},
-	{"ringtone_Oneplus_tune_RTP_225.bin"},
-	{"ringtone_Rhythm_RTP_226.bin"},
-	{"ringtone_Optimistic_RTP_227.bin"},
-	{"ringtone_Piano_RTP_228.bin"},
-	{"ring_Whirl_RTP_229.bin"},
+	{"ringtone_Alacrity_RTP_201_178Hz.bin"},
+	{"ring_Amenity_RTP_202_178Hz.bin"},
+	{"ringtone_Blues_RTP_203_178Hz.bin"},
+	{"ring_Bounce_RTP_204_178Hz.bin"},
+	{"ring_Calm_RTP_205_178Hz.bin"},
+	{"ringtone_Cloud_RTP_206_178Hz.bin"},
+	{"ringtone_Cyclotron_RTP_207_178Hz.bin"},
+	{"ringtone_Distinct_RTP_208_178Hz.bin"},
+	{"ringtone_Dynamic_RTP_209_178Hz.bin"},
+	{"ringtone_Echo_RTP_210_178Hz.bin"},
+	{"ringtone_Expect_RTP_211_178Hz.bin"},
+	{"ringtone_Fanatical_RTP_212_178Hz.bin"},
+	{"ringtone_Funky_RTP_213_178Hz.bin"},
+	{"ringtone_Guitar_RTP_214_178Hz.bin"},
+	{"ringtone_Harping_RTP_215_178Hz.bin"},
+	{"ringtone_Highlight_RTP_216_178Hz.bin"},
+	{"ringtone_Idyl_RTP_217_178Hz.bin"},
+	{"ringtone_Innocence_RTP_218_178Hz.bin"},
+	{"ringtone_Journey_RTP_219_178Hz.bin"},
+	{"ringtone_Joyous_RTP_220_178Hz.bin"},
+	{"ring_Lazy_RTP_221_178Hz.bin"},
+	{"ringtone_Marimba_RTP_222_178Hz.bin"},
+	{"ring_Mystical_RTP_223_178Hz.bin"},
+	{"ringtone_Old_telephone_RTP_224_178Hz.bin"},
+	{"ringtone_Oneplus_tune_RTP_225_178Hz.bin"},
+	{"ringtone_Rhythm_RTP_226_178Hz.bin"},
+	{"ringtone_Optimistic_RTP_227_178Hz.bin"},
+	{"ringtone_Piano_RTP_228_178Hz.bin"},
+	{"ring_Whirl_RTP_229_178Hz.bin"},
 	{"VZW_Alrwave_RTP_230.bin"},
 	{"t-jingle_RTP_231.bin"},
-	{"ringtone_Eager_232.bin"},
-	{"ringtone_Ebullition_233.bin"},
-	{"ringtone_Friendship_234.bin"},
-	{"ringtone_Jazz_life_RTP_235.bin"},
-	{"ringtone_Sun_glittering_RTP_236.bin"},
-	{"notif_Allay_RTP_237.bin"},
-	{"notif_Allusion_RTP_238.bin"},
-	{"notif_Amiable_RTP_239.bin"},
-	{"notif_Blare_RTP_240.bin"},
-	{"notif_Blissful_RTP_241.bin"},
-	{"notif_Brisk_RTP_242.bin"},
-	{"notif_Bubble_RTP_243.bin"},
-	{"notif_Cheerful_RTP_244.bin"},
-	{"notif_Clear_RTP_245.bin"},
-	{"notif_Comely_RTP_246.bin"},
-	{"notif_Cozy_RTP_247.bin"},
-	{"notif_Ding_RTP_248.bin"},
-	{"notif_Effervesce_RTP_249.bin"},
-	{"notif_Elegant_RTP_250.bin"},
-	{"notif_Free_RTP_251.bin"},
-	{"notif_Hallucination_RTP_252.bin"},
-	{"notif_Inbound_RTP_253.bin"},
-	{"notif_Light_RTP_254.bin"},
-	{"notif_Meet_RTP_255.bin"},
-	{"notif_Naivety_RTP_256.bin"},
-	{"notif_Quickly_RTP_257.bin"},
-	{"notif_Rhythm_RTP_258.bin"},
-	{"notif_Surprise_RTP_259.bin"},
-	{"notif_Twinkle_RTP_260.bin"},
+	{"ringtone_Eager_232_178Hz.bin"},
+	{"ringtone_Ebullition_233_178Hz.bin"},
+	{"ringtone_Friendship_234_178Hz.bin"},
+	{"ringtone_Jazz_life_RTP_235_178Hz.bin"},
+	{"ringtone_Sun_glittering_RTP_236_178Hz.bin"},
+	{"notif_Allay_RTP_237_178Hz.bin"},
+	{"notif_Allusion_RTP_238_178Hz.bin"},
+	{"notif_Amiable_RTP_239_178Hz.bin"},
+	{"notif_Blare_RTP_240_178Hz.bin"},
+	{"notif_Blissful_RTP_241_178Hz.bin"},
+	{"notif_Brisk_RTP_242_178Hz.bin"},
+	{"notif_Bubble_RTP_243_178Hz.bin"},
+	{"notif_Cheerful_RTP_244_178Hz.bin"},
+	{"notif_Clear_RTP_245_178Hz.bin"},
+	{"notif_Comely_RTP_246_178Hz.bin"},
+	{"notif_Cozy_RTP_247_178Hz.bin"},
+	{"notif_Ding_RTP_248_178Hz.bin"},
+	{"notif_Effervesce_RTP_249_178Hz.bin"},
+	{"notif_Elegant_RTP_250_178Hz.bin"},
+	{"notif_Free_RTP_251_178Hz.bin"},
+	{"notif_Hallucination_RTP_252_178Hz.bin"},
+	{"notif_Inbound_RTP_253_178Hz.bin"},
+	{"notif_Light_RTP_254_178Hz.bin"},
+	{"notif_Meet_RTP_255_178Hz.bin"},
+	{"notif_Naivety_RTP_256_178Hz.bin"},
+	{"notif_Quickly_RTP_257_178Hz.bin"},
+	{"notif_Rhythm_RTP_258_178Hz.bin"},
+	{"notif_Surprise_RTP_259_178Hz.bin"},
+	{"notif_Twinkle_RTP_260_178Hz.bin"},
 	{"Version_Alert_RTP_261.bin"},
-	{"alarm_Alarm_clock_RTP_262.bin"},
-	{"alarm_Beep_RTP_263.bin"},
-	{"alarm_Breeze_RTP_264.bin"},
-	{"alarm_Dawn_RTP_265.bin"},
-	{"alarm_Dream_RTP_266.bin"},
-	{"alarm_Fluttering_RTP_267.bin"},
-	{"alarm_Flyer_RTP_268.bin"},
-	{"alarm_Interesting_RTP_269.bin"},
-	{"alarm_Leisurely_RTP_270.bin"},
-	{"alarm_Memory_RTP_271.bin"},
-	{"alarm_Relieved_RTP_272.bin"},
-	{"alarm_Ripple_RTP_273.bin"},
-	{"alarm_Slowly_RTP_274.bin"},
-	{"alarm_spring_RTP_275.bin"},
-	{"alarm_Stars_RTP_276.bin"},
-	{"alarm_Surging_RTP_277.bin"},
-	{"alarm_tactfully_RTP_278.bin"},
-	{"alarm_The_wind_RTP_279.bin"},
-	{"alarm_Walking_in_the_rain_RTP_280.bin"},
+	{"alarm_Alarm_clock_RTP_262_178Hz.bin"},
+	{"alarm_Beep_RTP_263_178Hz.bin"},
+	{"alarm_Breeze_RTP_264_178Hz.bin"},
+	{"alarm_Dawn_RTP_265_178Hz.bin"},
+	{"alarm_Dream_RTP_266_178Hz.bin"},
+	{"alarm_Fluttering_RTP_267_178Hz.bin"},
+	{"alarm_Flyer_RTP_268_178Hz.bin"},
+	{"alarm_Interesting_RTP_269_178Hz.bin"},
+	{"alarm_Leisurely_RTP_270_178Hz.bin"},
+	{"alarm_Memory_RTP_271_178Hz.bin"},
+	{"alarm_Relieved_RTP_272_178Hz.bin"},
+	{"alarm_Ripple_RTP_273_178Hz.bin"},
+	{"alarm_Slowly_RTP_274_178Hz.bin"},
+	{"alarm_spring_RTP_275_178Hz.bin"},
+	{"alarm_Stars_RTP_276_178Hz.bin"},
+	{"alarm_Surging_RTP_277_178Hz.bin"},
+	{"alarm_tactfully_RTP_278_178Hz.bin"},
+	{"alarm_The_wind_RTP_279_178Hz.bin"},
+	{"alarm_Walking_in_the_rain_RTP_280_178Hz.bin"},
 	{"BoHaoPanAnJian_281.bin"},
 	{"BoHaoPanAnNiu_282.bin"},
 	{"BoHaoPanKuaiJie_283.bin"},
@@ -2137,8 +2200,8 @@ static char aw_rtp_name_178Hz[][AW_RTP_NAME_MAX] = {
 	{"YeJianMoShiDaZi_289.bin"},
 	{"YouXiSheZhiKuang_290.bin"},
 	{"ZhuanYeMoShi_291.bin"},
-	{"Climber_RTP_292.bin"},
-	{"Chase_RTP_293.bin"},
+	{"Climber_RTP_292_178Hz.bin"},
+	{"Chase_RTP_293_178Hz.bin"},
 	{"shuntai24k_rtp_294.bin"},
 	{"wentai24k_rtp_295.bin"},
 	{"20ms_RTP_296.bin"},
@@ -2153,7 +2216,7 @@ static char aw_rtp_name_178Hz[][AW_RTP_NAME_MAX] = {
 	{"200ms_RTP_305.bin"},
 	{"220ms_RTP_306.bin"},
 	{"240ms_RTP_307.bin"},
-	{"260ms_RTP_308.bin"},
+	{"260ms_RTP_308_178Hz.bin"},
 	{"280ms_RTP_309.bin"},
 	{"300ms_RTP_310.bin"},
 	{"320ms_RTP_311.bin"},
@@ -2163,23 +2226,23 @@ static char aw_rtp_name_178Hz[][AW_RTP_NAME_MAX] = {
 	{"400ms_RTP_315.bin"},
 	{"420ms_RTP_316.bin"},
 	{"440ms_RTP_317.bin"},
-	{"460ms_RTP_318.bin"},
+	{"460ms_RTP_318_178Hz.bin"},
 	{"480ms_RTP_319.bin"},
 	{"500ms_RTP_320.bin"},
 	{"AT500ms_RTP_321.bin"},
 
-	{"aw8697_reserved_322.bin"},
-	{"aw8697_reserved_323.bin"},
-	{"aw8697_reserved_324.bin"},
-	{"aw8697_reserved_325.bin"},
-	{"aw8697_reserved_326.bin"},
-	{"aw8697_reserved_327.bin"},
-	{"aw8697_reserved_328.bin"},
-	{"aw8697_reserved_329.bin"},
-	{"aw8697_reserved_330.bin"},
-	{"aw8697_reserved_331.bin"},
-	{"aw8697_reserved_332.bin"},
-	{"aw8697_reserved_333.bin"},
+	{"aw8697_weather_cloudy_RTP_322_178Hz.bin"},
+	{"aw8697_weather_cloudy3_RTP_323_178Hz.bin"},
+	{"aw8697_weather_cloudy4_RTP_324_178Hz.bin"},
+	{"aw8697_weather_smog_RTP_325_178Hz.bin"},
+	{"aw8697_weather_rain_RTP_326_178Hz.bin"},
+	{"aw8697_weather_snow_RTP_327_178Hz.bin"},
+	{"aw8697_weather_sunny_RTP_328_178Hz.bin"},
+	{"aw8697_weather_sunny3_RTP_329_178Hz.bin"},
+	{"aw8697_weather_sunny4_RTP_330_178Hz.bin"},
+	{"aw8697_weather_thunderstorm_RTP_331_178Hz.bin"},
+	{"aw8697_weather_thunderstorm3_RTP_332_178Hz.bin"},
+	{"aw8697_weather_wind_RTP_333_178Hz.bin"},
 	{"aw8697_reserved_334.bin"},
 	{"aw8697_reserved_335.bin"},
 	{"aw8697_reserved_336.bin"},
@@ -2208,15 +2271,15 @@ static char aw_rtp_name_178Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_reserved_359.bin"},
 	{"aw8697_reserved_360.bin"},
 	{"aw8697_reserved_361.bin"},
-	{"aw8697_CircleToSearch_RTP_362_178Hz.bin"},
+	{"aw8697_reserved_362.bin"},
 	{"aw8697_programs_clean_RTP_363_178Hz.bin"},
 	{"aw8697_notification_clean_RTP_364_178Hz.bin"},
 	{"aw8697_Threestagekey_RTP_365_178Hz.bin"},
-	{"aw8697_reserved_366.bin"},
-	{"aw8697_reserved_367.bin"},
-	{"aw8697_reserved_368.bin"},
-	{"aw8697_reserved_369.bin"},
-	{"aw8697_reserved_370.bin"},
+	{"aw8697_waltz_channel_RTP_366_178Hz.bin"},
+	{"aw8697_cut_channel_RTP_367_178Hz.bin"},
+	{"aw8697_clock_channel_RTP_368_178Hz.bin"},
+	{"aw8697_long_sound_channel_RTP_369_178Hz.bin"},
+	{"aw8697_short_channel_RTP_370_178Hz.bin"},
 
 	/* Add for OS14 Start */
 	{"aw8697_Nightsky_RTP_371_178Hz.bin"},
@@ -2260,6 +2323,23 @@ static char aw_rtp_name_178Hz[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Rainsplash_RTP_409_178Hz.bin"},
 	{"aw8697_Raindrop_RTP_410_178Hz.bin"},
 	/* Add for OS14 End */
+	{"aw8697_custom_vibration_RTP_411_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_412_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_413_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_414_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_415_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_416_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_417_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_418_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_419_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_420_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_421_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_422_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_423_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_424_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_425_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_426_178Hz.bin"},
+	{"aw8697_custom_vibration_RTP_427_178Hz.bin"},
 };
 #endif /* OPLUS_FEATURE_CHG_BASIC */
 
@@ -2417,14 +2497,14 @@ static char aw_rtp_name[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Dream_RTP_139.bin"},
 	{"aw8697_Relax_RTP_140.bin"},
 	{"aw8697_Joy_channel_RTP_141.bin"},
-	{"aw8697_weather_wind_RTP_142.bin"},
-	{"aw8697_weather_cloudy_RTP_143.bin"},
-	{"aw8697_weather_thunderstorm_RTP_144.bin"},
+	{"aw8697_weather_wind2_RTP_142.bin"},
+	{"aw8697_weather_cloudy2_RTP_143.bin"},
+	{"aw8697_weather_thunderstorm2_RTP_144.bin"},
 	{"aw8697_weather_default_RTP_145.bin"},
-	{"aw8697_weather_sunny_RTP_146.bin"},
-	{"aw8697_weather_smog_RTP_147.bin"},
-	{"aw8697_weather_snow_RTP_148.bin"},
-	{"aw8697_weather_rain_RTP_149.bin"},
+	{"aw8697_weather_sunny2_RTP_146.bin"},
+	{"aw8697_weather_smog2_RTP_147.bin"},
+	{"aw8697_weather_snow2_RTP_148.bin"},
+	{"aw8697_weather_rain2_RTP_149.bin"},
 #endif
 
 	{"aw8697_Master_Notification_RTP_150.bin"},
@@ -2442,9 +2522,9 @@ static char aw_rtp_name[][AW_RTP_NAME_MAX] = {
 	{"aw8697_realme_its_realme_RTP_161_170Hz.bin"},
 	{"aw8697_realme_tune_RTP_162_170Hz.bin"},
 	{"aw8697_realme_jingle_RTP_163_170Hz.bin"},
-	{"aw8697_reserved_164.bin"},
-	{"aw8697_reserved_165.bin"},
-	{"aw8697_reserved_166.bin"},
+	{"aw8697_realme_WanMeiShiJie_Save_RTP_164_170Hz.bin"},
+	{"aw8697_realme_WanMeiShiJie_Walker_RTP_165_170Hz.bin"},
+	{"aw8697_realme_WanMeiShiJie_GetUp_RTP_166_170Hz.bin"},
 	{"aw8697_reserved_167.bin"},
 	{"aw8697_reserved_168.bin"},
 	{"aw8697_reserved_169.bin"},
@@ -2602,18 +2682,18 @@ static char aw_rtp_name[][AW_RTP_NAME_MAX] = {
 	{"500ms_RTP_320.bin"},
 	{"AT500ms_RTP_321.bin"},
 
-	{"aw8697_reserved_322.bin"},
-	{"aw8697_reserved_323.bin"},
-	{"aw8697_reserved_324.bin"},
-	{"aw8697_reserved_325.bin"},
-	{"aw8697_reserved_326.bin"},
-	{"aw8697_reserved_327.bin"},
-	{"aw8697_reserved_328.bin"},
-	{"aw8697_reserved_329.bin"},
-	{"aw8697_reserved_330.bin"},
-	{"aw8697_reserved_331.bin"},
-	{"aw8697_reserved_332.bin"},
-	{"aw8697_reserved_333.bin"},
+	{"aw8697_weather_cloudy_RTP_322.bin"},
+	{"aw8697_weather_cloudy3_RTP_323.bin"},
+	{"aw8697_weather_cloudy4_RTP_324.bin"},
+	{"aw8697_weather_smog_RTP_325.bin"},
+	{"aw8697_weather_rain_RTP_326.bin"},
+	{"aw8697_weather_snow_RTP_327.bin"},
+	{"aw8697_weather_sunny_RTP_328.bin"},
+	{"aw8697_weather_sunny3_RTP_329.bin"},
+	{"aw8697_weather_sunny4_RTP_330.bin"},
+	{"aw8697_weather_thunderstorm_RTP_331.bin"},
+	{"aw8697_weather_thunderstorm3_RTP_332.bin"},
+	{"aw8697_weather_wind_RTP_333.bin"},
 	{"aw8697_reserved_334.bin"},
 	{"aw8697_reserved_335.bin"},
 	{"aw8697_reserved_336.bin"},
@@ -2642,15 +2722,15 @@ static char aw_rtp_name[][AW_RTP_NAME_MAX] = {
 	{"aw8697_reserved_359.bin"},
 	{"aw8697_reserved_360.bin"},
 	{"aw8697_reserved_361.bin"},
-	{"aw8697_CircleToSearch_RTP_362.bin"},
+	{"aw8697_reserved_362.bin"},
 	{"aw8697_programs_clean_RTP_363.bin"},
 	{"aw8697_notification_clean_RTP_364.bin"},
 	{"aw8697_Threestagekey_RTP_365.bin"},
-	{"aw8697_reserved_366.bin"},
-	{"aw8697_reserved_367.bin"},
-	{"aw8697_reserved_368.bin"},
-	{"aw8697_reserved_369.bin"},
-	{"aw8697_reserved_370.bin"},
+	{"aw8697_waltz_channel_RTP_366.bin"},
+	{"aw8697_cut_channel_RTP_367.bin"},
+	{"aw8697_clock_channel_RTP_368.bin"},
+	{"aw8697_long_sound_channel_RTP_369.bin"},
+	{"aw8697_short_channel_RTP_370.bin"},
 
 	/* Add for OS14 Start */
 	{"aw8697_Nightsky_RTP_371.bin"},
@@ -2694,6 +2774,23 @@ static char aw_rtp_name[][AW_RTP_NAME_MAX] = {
 	{"aw8697_Rainsplash_RTP_409.bin"},
 	{"aw8697_Raindrop_RTP_410.bin"},
 	/* Add for OS14 End */
+	{"aw8697_custom_vibration_RTP_411.bin"},
+	{"aw8697_custom_vibration_RTP_412.bin"},
+	{"aw8697_custom_vibration_RTP_413.bin"},
+	{"aw8697_custom_vibration_RTP_414.bin"},
+	{"aw8697_custom_vibration_RTP_415.bin"},
+	{"aw8697_custom_vibration_RTP_416.bin"},
+	{"aw8697_custom_vibration_RTP_417.bin"},
+	{"aw8697_custom_vibration_RTP_418.bin"},
+	{"aw8697_custom_vibration_RTP_419.bin"},
+	{"aw8697_custom_vibration_RTP_420.bin"},
+	{"aw8697_custom_vibration_RTP_421.bin"},
+	{"aw8697_custom_vibration_RTP_422.bin"},
+	{"aw8697_custom_vibration_RTP_423.bin"},
+	{"aw8697_custom_vibration_RTP_424.bin"},
+	{"aw8697_custom_vibration_RTP_425.bin"},
+	{"aw8697_custom_vibration_RTP_426.bin"},
+	{"aw8697_custom_vibration_RTP_427.bin"},
 };
 
 
@@ -3744,6 +3841,36 @@ static int parse_dt(struct device *dev, struct aw_haptic *aw_haptic,
 		aw_haptic->info.cont_brk_gain = 0;
 	}
 	aw_dev_info("oplus,cont_brk_gain = %d\n", aw_haptic->info.cont_brk_gain);
+
+	if (of_property_read_u32(np, "oplus,vbat_low_soc", &aw_haptic->vbat_low_soc)) {
+		dev_info(dev, "vbat_low_soc not found");
+		aw_haptic->vbat_low_soc = 0;
+	}
+
+	dev_info(dev, "%s: vbat_low_soc=%d\n", __func__, aw_haptic->vbat_low_soc);
+
+	if (of_property_read_u32(np, "oplus,vbat_low_soc_cold", &aw_haptic->vbat_low_soc_cold)) {
+		dev_info(dev, "vbat_low_soc_cold not found");
+		aw_haptic->vbat_low_soc_cold = 0;
+	}
+
+	dev_info(dev, "%s: vbat_low_soc_cold=%d\n", __func__, aw_haptic->vbat_low_soc_cold);
+
+	if (of_property_read_s32(np, "oplus,vbat_low_temp", &aw_haptic->vbat_low_temp)) {
+		dev_info(dev, "vbat_low_temp not found");
+		aw_haptic->vbat_low_temp = 0;
+	}
+
+	dev_info(dev, "%s: vbat_low_temp=%d\n", __func__, aw_haptic->vbat_low_temp);
+
+
+	if (of_property_read_u32(np, "oplus,vbat_low_vmax_level", &aw_haptic->vbat_low_vmax_level)) {
+		dev_info(dev, "vbat_low_vmax_level not found");
+		aw_haptic->vbat_low_vmax_level = 0;
+	}
+
+	dev_info(dev, "%s: vbat_low_vmax_level=%d\n", __func__, aw_haptic->vbat_low_vmax_level);
+
 #endif
 	return 0;
 }
@@ -4981,19 +5108,19 @@ static void rtp_work_routine(struct work_struct *work)
 		aw_haptic->rtp_routine_on = 1;
 		if ((aw_haptic->device_id == DEVICE_ID_0815) ||
 		    (aw_haptic->device_id == DEVICE_ID_0809)) {
-			if (aw_haptic->f0 <= DEVICE_ID_0815_F0_1630) {
+			if (aw_haptic->f0 < DEVICE_ID_0815_F0_1640) {
 				ret = request_firmware(&rtp_file,
 				aw_rtp_name_162Hz[aw_haptic->rtp_file_num],
 				aw_haptic->dev);
-			} else if (aw_haptic->f0 <= DEVICE_ID_0815_F0_1670) {
+			} else if (aw_haptic->f0 < DEVICE_ID_0815_F0_1680) {
 				ret = request_firmware(&rtp_file,
 				aw_rtp_name_166Hz[aw_haptic->rtp_file_num],
 				aw_haptic->dev);
-			} else if (aw_haptic->f0 <= DEVICE_ID_0815_F0_1710) {
+			} else if (aw_haptic->f0 < DEVICE_ID_0815_F0_1720) {
 				ret = request_firmware(&rtp_file,
 				aw_rtp_name[aw_haptic->rtp_file_num],
 				aw_haptic->dev);
-			} else if (aw_haptic->f0 <= DEVICE_ID_0815_F0_1750) {
+			} else if (aw_haptic->f0 < DEVICE_ID_0815_F0_1760) {
 				ret = request_firmware(&rtp_file,
 				aw_rtp_name_174Hz[aw_haptic->rtp_file_num],
 				aw_haptic->dev);
@@ -5135,7 +5262,6 @@ static void rtp_work_routine(struct work_struct *work)
 		mutex_unlock(&aw_haptic->lock);
 		return;
 	}
-
 	/* gain */
 	ram_vbat_comp(aw_haptic, false);
 	/* boost voltage */
@@ -5672,8 +5798,20 @@ static ssize_t activate_store(struct device *dev, struct device_attribute *attr,
 		    aw_haptic->device_id == DEVICE_ID_81538 ||
 			aw_haptic->device_id == DEVICE_ID_1419)
 			aw_haptic->func->set_gain(aw_haptic, aw_haptic->gain);
-		aw_haptic->func->set_repeat_seq(aw_haptic,
-						AW_WAVEFORM_INDEX_SINE_CYCLE);
+#ifdef CONFIG_OPLUS_CHARGER_MTK
+		if (get_boot_mode() == META_BOOT || get_boot_mode() == FACTORY_BOOT ||
+			get_boot_mode() == ADVMETA_BOOT || get_boot_mode() == ATE_FACTORY_BOOT)
+#else
+		if (get_boot_mode()== MSM_BOOT_MODE__FACTORY || get_boot_mode() == MSM_BOOT_MODE__RF ||
+			get_boot_mode() == MSM_BOOT_MODE__WLAN)
+#endif
+		{
+			aw_haptic->func->set_repeat_seq(aw_haptic,
+							AW_WAVEFORM_INDEX_SINE_CYCLE);
+		} else {
+			aw_haptic->func->set_repeat_seq(aw_haptic,
+							AW_WAVEFORM_INDEX_SINE_CYCLE);
+		}
 		mutex_unlock(&aw_haptic->lock);
 		cancel_work_sync(&aw_haptic->vibrator_work);
 		queue_work(system_highpri_wq, &aw_haptic->vibrator_work);
@@ -5831,6 +5969,59 @@ static int convert_level_to_vmax(struct aw_haptic *aw_haptic, int val)
 	return i;
 }
 
+#define DEFAULT_BATT_SOC 50
+
+static int read_batt_soc(int *val)
+{
+	static struct power_supply *batt_psy;
+	union power_supply_propval ret = {0,};
+	int rc = 0;
+
+	*val = DEFAULT_BATT_SOC;
+	if (!batt_psy)
+		batt_psy = power_supply_get_by_name("battery");
+
+	if (batt_psy) {
+		rc = power_supply_get_property(batt_psy,
+				POWER_SUPPLY_PROP_CAPACITY, &ret);
+		if (rc) {
+			aw_dev_err("battery soc read error:%d\n", rc);
+			return rc;
+		}
+		*val = ret.intval;
+	} else {
+		aw_dev_err("get battery psy failed\n");
+	}
+
+	return rc;
+}
+
+#define DEFAULT_BATT_TEMP 250
+static int read_batt_temp(int *val)
+{
+	static struct power_supply *batt_psy;
+	union power_supply_propval ret = {0,};
+	int rc = 0;
+
+	*val = DEFAULT_BATT_TEMP;
+	if (!batt_psy)
+		batt_psy = power_supply_get_by_name("battery");
+
+	if (batt_psy) {
+		rc = power_supply_get_property(batt_psy,
+				POWER_SUPPLY_PROP_TEMP, &ret);
+		if (rc) {
+			aw_dev_err("battery temp read error:%d\n", rc);
+			return rc;
+		}
+		*val = ret.intval;
+	} else {
+		aw_dev_err("get battery temp failed\n");
+	}
+
+	return rc;
+}
+
 static ssize_t vmax_store(struct device *dev, struct device_attribute *attr,
 			  const char *buf, size_t count)
 {
@@ -5862,6 +6053,12 @@ static ssize_t vmax_store(struct device *dev, struct device_attribute *attr,
 	if (aw_haptic->device_id == DEVICE_ID_0833) {
 		aw_haptic->vmax = aw_haptic->max_boost_vol;
 		aw_haptic->gain = 0x80;
+	}
+
+	if (low_temp_low_soc_check(aw_haptic)) {
+		if (val > aw_haptic->vbat_low_vmax_level) {
+			convert_level_to_vmax(aw_haptic, aw_haptic->vbat_low_vmax_level);
+		}
 	}
 
 	aw_haptic->func->set_gain(aw_haptic, aw_haptic->gain);
@@ -6097,6 +6294,8 @@ static ssize_t rtp_store(struct device *dev, struct device_attribute *attr,
 		|| (val >=  OS12_NEW_RING_START && val <= OS12_NEW_RING_END)
 		|| (val >=  OPLUS_RING_START && val < OPLUS_RING_END)
 		|| (val >=  OS14_NEW_RING_START && val <= OS14_NEW_RING_END)
+		|| (val >=  ALCLOUDSCAPE_START && val <= ALCLOUDSCAPE_END)
+		|| (val >=  RINGTONE_NOTIF_ALARM_START && val <= RINGTONE_NOTIF_ALARM_END)
 		|| val == RINGTONES_SIMPLE_INDEX
 		|| val == RINGTONES_PURE_INDEX
 		|| val == AUDIO_READY_STATUS)) {
@@ -7427,11 +7626,11 @@ static struct attribute_group vibrator_attribute_group = {
 	.attrs = vibrator_attributes
 };
 //0809 & 08015
-#define OPLUS_162HZ_F0 1630
-#define OPLUS_166HZ_F0 1670
-#define OPLUS_170HZ_F0 1710
-#define OPLUS_174HZ_F0 1750
-#define OPLUS_178HZ_F0 1780
+#define OPLUS_162HZ_F0 1640
+#define OPLUS_166HZ_F0 1680
+#define OPLUS_170HZ_F0 1720
+#define OPLUS_174HZ_F0 1760
+#define OPLUS_178HZ_F0 1800
 
 //1419
 #define OPLUS_197HZ_F0 1980
@@ -7450,16 +7649,16 @@ static uint8_t *custom_0809_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 {
 	switch(aw_haptic->rtp_file_num) {
         case SG_INPUT_DOWN_HIGH:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_302_162Hz);
 			return aw_haptic_0809_rtp_302_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_302_166Hz);
 			return aw_haptic_0809_rtp_302_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_302_170Hz);
 			return aw_haptic_0809_rtp_302_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_302_174Hz);
 			return aw_haptic_0809_rtp_302_174Hz;
 		} else {
@@ -7468,16 +7667,16 @@ static uint8_t *custom_0809_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 		}
 		break;
 		case SG_INPUT_UP_HIGH:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_303_162Hz);
 			return aw_haptic_0809_rtp_303_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_303_166Hz);
 			return aw_haptic_0809_rtp_303_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_303_170Hz);
 			return aw_haptic_0809_rtp_303_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_303_174Hz);
 			return aw_haptic_0809_rtp_303_174Hz;
 		} else {
@@ -7486,16 +7685,16 @@ static uint8_t *custom_0809_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 		}
 		break;
 		case SG_INPUT_DOWN_LOW:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_304_162Hz);
 			return aw_haptic_0809_rtp_304_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_304_166Hz);
 			return aw_haptic_0809_rtp_304_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_304_170Hz);
 			return aw_haptic_0809_rtp_304_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_304_174Hz);
 			return aw_haptic_0809_rtp_304_174Hz;
 		} else {
@@ -7504,16 +7703,16 @@ static uint8_t *custom_0809_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 		}
 		break;
 		case SG_INPUT_UP_LOW:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_305_162Hz);
 			return aw_haptic_0809_rtp_305_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_305_166Hz);
 			return aw_haptic_0809_rtp_305_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_305_170Hz);
 			return aw_haptic_0809_rtp_305_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_305_174Hz);
 			return aw_haptic_0809_rtp_305_174Hz;
 		} else {
@@ -7522,16 +7721,16 @@ static uint8_t *custom_0809_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 		}
 		break;
 		case INPUT_LOW:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_110_162Hz);
 			return aw_haptic_0809_rtp_110_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_110_166Hz);
 			return aw_haptic_0809_rtp_110_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_110_170Hz);
 			return aw_haptic_0809_rtp_110_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_110_174Hz);
 			return aw_haptic_0809_rtp_110_174Hz;
 		} else {
@@ -7540,16 +7739,16 @@ static uint8_t *custom_0809_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 		}
 		break;
 		case INPUT_MEDI:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_111_162Hz);
 			return aw_haptic_0809_rtp_111_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_111_166Hz);
 			return aw_haptic_0809_rtp_111_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_111_170Hz);
 			return aw_haptic_0809_rtp_111_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_111_174Hz);
 			return aw_haptic_0809_rtp_111_174Hz;
 		} else {
@@ -7558,16 +7757,16 @@ static uint8_t *custom_0809_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 		}
 		break;
 		case INPUT_HIGH:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_112_162Hz);
 			return aw_haptic_0809_rtp_112_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_112_166Hz);
 			return aw_haptic_0809_rtp_112_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_112_170Hz);
 			return aw_haptic_0809_rtp_112_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_112_174Hz);
 			return aw_haptic_0809_rtp_112_174Hz;
 		} else {
@@ -7587,16 +7786,16 @@ static uint8_t *custom_0815_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 {
 	switch(aw_haptic->rtp_file_num) {
         case SG_INPUT_DOWN_HIGH:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_302_162Hz);
 			return aw_haptic_0815_rtp_302_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_302_166Hz);
 			return aw_haptic_0815_rtp_302_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_302_170Hz);
 			return aw_haptic_0815_rtp_302_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_302_174Hz);
 			return aw_haptic_0815_rtp_302_174Hz;
 		} else {
@@ -7605,16 +7804,16 @@ static uint8_t *custom_0815_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 		}
 		break;
 		case SG_INPUT_UP_HIGH:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_303_162Hz);
 			return aw_haptic_0815_rtp_303_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_303_166Hz);
 			return aw_haptic_0815_rtp_303_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_303_170Hz);
 			return aw_haptic_0815_rtp_303_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_303_174Hz);
 			return aw_haptic_0815_rtp_303_174Hz;
 		} else {
@@ -7623,16 +7822,16 @@ static uint8_t *custom_0815_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 		}
 		break;
 		case SG_INPUT_DOWN_LOW:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_304_162Hz);
 			return aw_haptic_0815_rtp_304_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_304_166Hz);
 			return aw_haptic_0815_rtp_304_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_304_170Hz);
 			return aw_haptic_0815_rtp_304_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_304_174Hz);
 			return aw_haptic_0815_rtp_304_174Hz;
 		} else {
@@ -7641,16 +7840,16 @@ static uint8_t *custom_0815_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 		}
 		break;
 		case SG_INPUT_UP_LOW:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_305_162Hz);
 			return aw_haptic_0815_rtp_305_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_305_166Hz);
 			return aw_haptic_0815_rtp_305_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_305_170Hz);
 			return aw_haptic_0815_rtp_305_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_305_174Hz);
 			return aw_haptic_0815_rtp_305_174Hz;
 		} else {
@@ -7659,16 +7858,16 @@ static uint8_t *custom_0815_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 		}
 		break;
 		case INPUT_LOW:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_110_162Hz);
 			return aw_haptic_0815_rtp_110_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_110_166Hz);
 			return aw_haptic_0815_rtp_110_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_110_170Hz);
 			return aw_haptic_0815_rtp_110_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_110_174Hz);
 			return aw_haptic_0815_rtp_110_174Hz;
 		} else {
@@ -7677,16 +7876,16 @@ static uint8_t *custom_0815_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 		}
 		break;
 		case INPUT_MEDI:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_111_162Hz);
 			return aw_haptic_0815_rtp_111_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_111_166Hz);
 			return aw_haptic_0815_rtp_111_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_111_170Hz);
 			return aw_haptic_0815_rtp_111_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_111_174Hz);
 			return aw_haptic_0815_rtp_111_174Hz;
 		} else {
@@ -7695,16 +7894,16 @@ static uint8_t *custom_0815_rtp_key_file(struct aw_haptic *aw_haptic, uint32_t *
 		}
 		break;
 		case INPUT_HIGH:
-		if (aw_haptic->f0 <= OPLUS_162HZ_F0) {
+		if (aw_haptic->f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_112_162Hz);
 			return aw_haptic_0815_rtp_112_162Hz;
-		} else if (aw_haptic->f0 <= OPLUS_166HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_112_166Hz);
 			return aw_haptic_0815_rtp_112_166Hz;
-		} else if (aw_haptic->f0 <= OPLUS_170HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_112_170Hz);
 			return aw_haptic_0815_rtp_112_170Hz;
-		} else if (aw_haptic->f0 <= OPLUS_174HZ_F0) {
+		} else if (aw_haptic->f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_112_174Hz);
 			return aw_haptic_0815_rtp_112_174Hz;
 		} else {
@@ -8499,6 +8698,36 @@ static ssize_t aw_file_write(struct file *filp, const char *buff, size_t len,
 	return len;
 }
 
+static bool low_temp_low_soc_check(struct aw_haptic *aw_haptic)
+{
+	int rc = 0;
+	int batt_soc;
+	int batt_temp;
+
+	rc = read_batt_soc(&batt_soc);
+	if (rc) {
+		aw_dev_err("%s: read batt soc fail\n", __func__);
+	}
+	rc = read_batt_temp(&batt_temp);
+	if (rc) {
+		aw_dev_err("%s: read batt tmp fail\n", __func__);
+	}
+
+	if (((batt_temp >= aw_haptic->vbat_low_temp) && (batt_soc < aw_haptic->vbat_low_soc)) //tmp >-5 && soc < 5%
+		|| ((batt_temp < aw_haptic->vbat_low_temp) && (batt_soc < aw_haptic->vbat_low_soc_cold))) { //tmp <-5 && soc < 20%
+
+		if (aw_haptic->vbat_low_vmax_level != 0) {
+
+			aw_dev_info("%s: vbat low! batt_soc %d, batt_temp %d, vbat_low_temp %d, vbat_low_soc %d\n",
+			__func__, batt_soc, batt_temp, aw_haptic->vbat_low_temp, aw_haptic->vbat_low_soc);
+			aw_dev_info("%s: vbat_low_soc_cold %d, vbat_low_vmax_level %d\n",
+			__func__, aw_haptic->vbat_low_soc_cold, aw_haptic->vbat_low_vmax_level);
+			return true;
+		}
+	}
+	return false;
+}
+
 static long aw_file_unlocked_ioctl(struct file *file, unsigned int cmd,
 				   unsigned long arg)
 {
@@ -8564,7 +8793,12 @@ static long aw_file_unlocked_ioctl(struct file *file, unsigned int cmd,
 		aw_haptic->func->play_stop(aw_haptic);
 		aw_haptic->done_flag = false;
 		aw_haptic->haptic_rtp_mode = true;
-		aw_haptic->func->set_bst_vol(aw_haptic, aw_haptic->max_boost_vol);//boost 8.414V
+		if (low_temp_low_soc_check(aw_haptic)) {
+			convert_level_to_vmax(aw_haptic, aw_haptic->vbat_low_vmax_level);
+			aw_haptic->func->set_bst_vol(aw_haptic, aw_haptic->vmax);
+		} else {
+			aw_haptic->func->set_bst_vol(aw_haptic, aw_haptic->max_boost_vol);//boost 8.414V
+		}
 		aw_haptic->func->upload_lra(aw_haptic, AW_OSC_CALI_LRA);
 		schedule_work(&aw_haptic->haptic_rtp_work);
 		break;
@@ -8702,7 +8936,7 @@ static ssize_t proc_vibration_style_write(struct file *filp, const char __user *
 	char buffer[5] = { 0 };
 	int rc = 0;
 	int val;
-	if (count >= sizeof(buffer)) {
+	if (count > sizeof(buffer)) {
 		return -EFAULT;
 	}
 	if (buf == NULL) {
@@ -8713,11 +8947,10 @@ static ssize_t proc_vibration_style_write(struct file *filp, const char __user *
 		return -EFAULT;
 	}
 
-	buffer[count] = '\0';
 	aw_dev_err("buffer=%s", buffer);
 	rc = kstrtoint(buffer, 0, &val);
 	if (rc < 0)
-		return rc;
+		return count;
 	aw_dev_err("val = %d", val);
 
 	if (val == 0) {
@@ -8862,8 +9095,12 @@ static int aac_init(struct aw_haptic *aw_haptic)
 }
 #endif
 
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0))
+static int awinic_i2c_probe(struct i2c_client *i2c)
+#else
 static int awinic_i2c_probe(struct i2c_client *i2c,
 			    const struct i2c_device_id *id)
+#endif
 {
 	int ret = 0;
 	struct aw_haptic *aw_haptic;
@@ -8910,9 +9147,9 @@ static int awinic_i2c_probe(struct i2c_client *i2c,
 	}
 
 #ifdef AW_ENABLE_PIN_CONTROL
-	aw_haptic->pinctrl = devm_pinctrl_get(&i2c->dev);
+	aw_haptic->pinctrl = (struct pinctrl *)devm_pinctrl_get(&i2c->dev);
 	if(!IS_ERR_OR_NULL(aw_haptic->pinctrl)){
-		aw_haptic->pinctrl_state = pinctrl_lookup_state(aw_haptic->pinctrl,
+		aw_haptic->pinctrl_state = (struct pinctrl_state *)pinctrl_lookup_state(aw_haptic->pinctrl,
 							"irq_active");
 		if (!IS_ERR_OR_NULL(aw_haptic->pinctrl_state)){
 			pinctrl_select_state(aw_haptic->pinctrl,

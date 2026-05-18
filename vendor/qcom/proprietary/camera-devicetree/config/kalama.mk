@@ -5,7 +5,8 @@ dtbo-$(CONFIG_ARCH_KALAMA) := kalama-camera.dtbo
 #								kalama-camera-sensor-qrd.dtbo \
 #								kalama-camera-sensor-hdk.dtbo \
 #								kalama-sg-hhg-camera.dtbo \
-#								kalama-sg-hhg-camera-sensor.dtbo
+#								kalama-sg-hhg-camera-sensor.dtbo \
+#								kalama-camera-sensor-aim300.dtbo
 
 #PLUS_DTS_OVERLAY start
 dtbo-$(CONFIG_ARCH_KALAMA) += oplus/wukong-camera-overlay.dtbo \
@@ -22,3 +23,7 @@ dtbo-$(CONFIG_ARCH_CROW) += crow-camera.dtbo \
 				oplus/benz-camera-overlay.dtbo
 
 dtbo-$(CONFIG_ARCH_CROW) += oplus/jeep-camera-overlay.dtbo
+
+dtbo-$(CONFIG_ARCH_CROW) += oplus/baikalh-camera-overlay.dtbo
+
+dtbo-$(CONFIG_ARCH_CROW) += oplus/baikalhO-camera-overlay.dtbo

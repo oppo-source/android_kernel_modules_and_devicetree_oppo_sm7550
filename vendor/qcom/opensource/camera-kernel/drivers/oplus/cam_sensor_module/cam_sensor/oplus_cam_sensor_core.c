@@ -216,7 +216,9 @@ int cam_ftm_power_down(struct cam_sensor_ctrl_t *s_ctrl)
 		s_ctrl->sensordata->slave_info.sensor_id == 0x3243 ||
 		s_ctrl->sensordata->slave_info.sensor_id == 0x355 ||
 		s_ctrl->sensordata->slave_info.sensor_id == 0x8202 ||
-		s_ctrl->sensordata->slave_info.sensor_id == 0x8206)
+		s_ctrl->sensordata->slave_info.sensor_id == 0x8206 ||
+		s_ctrl->sensordata->slave_info.sensor_id == 0x32e2 ||
+		s_ctrl->sensordata->slave_info.sensor_id == 0x5044)
 	{
 		sensor_setting.reg_setting = sensor_settings.streamoff.reg_setting;
 		sensor_setting.addr_type = CAMERA_SENSOR_I2C_TYPE_WORD;
@@ -631,6 +633,26 @@ int cam_ftm_power_up(struct cam_sensor_ctrl_t *s_ctrl)
 			sensor_setting.data_type = CAMERA_SENSOR_I2C_TYPE_BYTE;
 			sensor_setting.size = sensor_settings.imx882_setting.size;
 			sensor_setting.delay = sensor_settings.imx882_setting.delay;
+			rc = camera_io_dev_write(&(s_ctrl->io_master_info), &sensor_setting);
+		}
+		else if (s_ctrl->sensordata->slave_info.sensor_id == 0x32e2)
+		{
+			CAM_ERR(CAM_SENSOR, "FTM sensor setting 0x%x",s_ctrl->sensordata->slave_info.sensor_id);
+			sensor_setting.reg_setting = sensor_settings.gc32e2_setting.reg_setting;
+			sensor_setting.addr_type = CAMERA_SENSOR_I2C_TYPE_WORD;
+			sensor_setting.data_type = CAMERA_SENSOR_I2C_TYPE_BYTE;
+			sensor_setting.size = sensor_settings.gc32e2_setting.size;
+			sensor_setting.delay = sensor_settings.gc32e2_setting.delay;
+			rc = camera_io_dev_write(&(s_ctrl->io_master_info), &sensor_setting);
+		}
+		else if (s_ctrl->sensordata->slave_info.sensor_id == 0x5044)
+		{
+			CAM_ERR(CAM_SENSOR, "FTM sensor setting 0x%x",s_ctrl->sensordata->slave_info.sensor_id);
+			sensor_setting.reg_setting = sensor_settings.ov50d_setting.reg_setting;
+			sensor_setting.addr_type = CAMERA_SENSOR_I2C_TYPE_WORD;
+			sensor_setting.data_type = CAMERA_SENSOR_I2C_TYPE_BYTE;
+			sensor_setting.size = sensor_settings.ov50d_setting.size;
+			sensor_setting.delay = sensor_settings.ov50d_setting.delay;
 			rc = camera_io_dev_write(&(s_ctrl->io_master_info), &sensor_setting);
 		}
 		else

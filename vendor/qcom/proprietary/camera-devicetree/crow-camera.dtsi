@@ -10,7 +10,7 @@
 
 		config {
 			pins = "gpio70";
-			bias-pull-up; /* PULL UP*/
+			// bias-pull-up; /* PULL UP*/
 			drive-strength = <2>; /* 2 MA */
 		};
 	};
@@ -24,7 +24,7 @@
 
 		config {
 			pins = "gpio70";
-			bias-pull-down; /* PULL DOWN */
+			// bias-pull-down; /* PULL DOWN */
 			drive-strength = <2>; /* 2 MA */
 		};
 	};
@@ -38,7 +38,7 @@
 
 		config {
 			pins = "gpio71";
-			bias-pull-up; /* PULL UP*/
+			// bias-pull-up; /* PULL UP*/
 			drive-strength = <2>; /* 2 MA */
 		};
 	};
@@ -52,7 +52,7 @@
 
 		config {
 			pins = "gpio71";
-			bias-pull-down; /* PULL DOWN */
+			// bias-pull-down; /* PULL DOWN */
 			drive-strength = <2>; /* 2 MA */
 		};
 	};
@@ -818,6 +818,7 @@
 				<&apps_smmu 0x0880 0x020>;
 			qcom,iommu-faults = "fatal";
 			qcom,iommu-dma-addr-pool = <0x100000 0xffe00000>;
+			qcom,iova-best-fit;
 			dma-coherent;
 			cam-smmu-label = "tfe";
 			tfe_iova_mem_map: iova-mem-map {
@@ -842,9 +843,10 @@
 				<&apps_smmu 0x1860 0x00A0>,
 				<&apps_smmu 0x18E0 0x00A0>,
 				<&apps_smmu 0x1900 0x0000>;
-			qcom,iommu-faults = "fatal";
+			qcom,iommu-faults = "non-fatal";
 			cam-smmu-label = "icp";
 			qcom,iommu-dma-addr-pool = <0x14c00000 0xee300000>;
+			qcom,iova-best-fit;
 			dma-coherent;
 			icp_iova_mem_map: iova-mem-map {
 				iova-mem-region-shared {
@@ -913,6 +915,7 @@
 			qcom,iommu-faults = "fatal";
 			multiple-client-devices;
 			qcom,iommu-dma-addr-pool = <0x100000 0xffe00000>;
+			qcom,iova-best-fit;
 			cam-smmu-label = "cre";
 			dma-coherent;
 			cre_iova_mem_map: iova-mem-map {

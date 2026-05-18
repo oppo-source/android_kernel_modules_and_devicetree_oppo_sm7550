@@ -57,6 +57,15 @@ static int send_utc_time_to_hub(void)
     return oplus_send_comm_to_hub(0, OPLUS_ACTION_SCP_SYNC_UTC, utc_data, sizeof(utc_data));
 }
 
+static int oplus_send_config_cmd_to_hub(int sensor_type, uint32_t reg, uint32_t val)
+{
+    uint32_t config_data[4] = {0};
+
+    config_data[0] = reg;
+    config_data[1] = val;
+    return oplus_send_comm_to_hub(sensor_type, OPLUS_ACTION_CONFIG_REG, config_data, sizeof(config_data));
+}
+
 static int send_lcdinfo_to_hub(struct als_info *lcd_info)
 {
 	DEVINFO_LOG("type:%u, brightness:%u, dc_mode:%u, pwm_turbo:%u\n",
@@ -157,7 +166,7 @@ static int get_lcdinfo_brocast_type(void)
 struct sensorhub_interface sensorhub_v2 = {
     .send_factory_mode = oplus_send_factory_mode_cmd_to_hub,
     .send_selft_test = oplus_send_selftest_cmd_to_hub,
-    .send_reg_config = NULL,
+    .send_reg_config = oplus_send_config_cmd_to_hub,
     .send_cfg = NULL,
     .send_utc_time = send_utc_time_to_hub,
     .send_lcdinfo = send_lcdinfo_to_hub,

@@ -119,7 +119,12 @@ typedef struct led_classdev cdev_t;
 #define DEVICE_ID_1419                      1419
 #define F0_VAL_MIN_1419                     1950
 #define F0_VAL_MAX_1419                     2150
-
+#define OS14_NEW_RING_START                 (371)
+#define OS14_NEW_RING_END                   (410)
+#define ALCLOUDSCAPE_START                  (94)
+#define ALCLOUDSCAPE_END                    (99)
+#define RINGTONE_NOTIF_ALARM_START          (201)
+#define RINGTONE_NOTIF_ALARM_END            (293)
 enum aw8697_haptic_motor_old_test_mode {
     MOTOR_OLD_TEST_TRANSIENT = 1,
     MOTOR_OLD_TEST_STEADY = 2,
@@ -261,6 +266,9 @@ typedef struct sih_detect_para {
 	uint32_t vbat;
 	uint32_t cali_target_value;
 	uint64_t resistance;
+	uint32_t f0_reg_addr[10];
+	uint32_t f0_reg_val[10];
+	uint32_t f0_reg_nums;
 } sih_detect_para_t;
 
 typedef struct sih_brake_para {
@@ -361,6 +369,7 @@ typedef struct sih_haptic {
 	uint32_t gun_type;
 	uint32_t bullet_nr;
 	uint32_t gun_mode;
+	bool auto_break_mode_support;
 #endif
 } sih_haptic_t;
 
@@ -437,6 +446,7 @@ typedef struct haptic_func {
 	ssize_t (*get_cont_para)(sih_haptic_t *, uint8_t, char *);
 	bool (*if_chip_is_detect_done)(sih_haptic_t *);
 	void (*check_detect_state)(sih_haptic_t *, uint8_t);
+	int (*set_f0_para_config)(sih_haptic_t *, uint8_t *, uint8_t *, int);
 } haptic_func_t;
 
 typedef struct sih_haptic_ptr {

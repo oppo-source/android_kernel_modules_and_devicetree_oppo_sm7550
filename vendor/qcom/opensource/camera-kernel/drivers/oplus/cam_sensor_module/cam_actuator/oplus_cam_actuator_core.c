@@ -197,39 +197,42 @@ int actuator_power_down_thread(void *arg)
 
 	down(&a_ctrl->actuator_sem);
 
-	CAM_INFO(CAM_ACTUATOR,"actuator_power_down_thread start ");
-	camera_io_dev_read(&(a_ctrl->io_master_info), AK7316_DAC_ADDR, &read_val,
-			CAMERA_SENSOR_I2C_TYPE_BYTE, CAMERA_SENSOR_I2C_TYPE_WORD, false);
+	CAM_INFO(CAM_ACTUATOR," %s actuator_power_down_thread start ",a_ctrl->actuator_name);
+	if (!strstr(a_ctrl->actuator_name, "gt9764ba"))
+	{
+		camera_io_dev_read(&(a_ctrl->io_master_info), AK7316_DAC_ADDR, &read_val,
+				CAMERA_SENSOR_I2C_TYPE_BYTE, CAMERA_SENSOR_I2C_TYPE_WORD, false);
 
-	for (i = 0; i < ACTUATOR_REGISTER_SIZE; i++) {
-		if ((AK7316_PARKLENS_DOWN[i][0] != 0xff) && (AK7316_PARKLENS_DOWN[i][1] != 0xff)) {
-			if(read_val <= (AK7316_PARKLENS_DOWN[i][1] << 8)) {
-				CAM_INFO(CAM_ACTUATOR,"read_val: 0x%x, Ak7316_PARKLENS_DOWN: 0x%x", read_val, AK7316_PARKLENS_DOWN[i][1]);
+		for (i = 0; i < ACTUATOR_REGISTER_SIZE; i++) {
+			if ((AK7316_PARKLENS_DOWN[i][0] != 0xff) && (AK7316_PARKLENS_DOWN[i][1] != 0xff)) {
+				if(read_val <= (AK7316_PARKLENS_DOWN[i][1] << 8)) {
+					CAM_INFO(CAM_ACTUATOR,"read_val: 0x%x, Ak7316_PARKLENS_DOWN: 0x%x", read_val, AK7316_PARKLENS_DOWN[i][1]);
+					break;
+				}
+			} else {
 				break;
 			}
-		} else {
-			break;
 		}
-	}
 
-	for (; i < ACTUATOR_REGISTER_SIZE; i++)
-	{
-		if ( (AK7316_PARKLENS_DOWN[i][0] != 0xff) && (AK7316_PARKLENS_DOWN[i][1] != 0xff) )
+		for (; i < ACTUATOR_REGISTER_SIZE; i++)
 		{
-			rc = oplus_cam_actuator_ram_write(a_ctrl, (uint32_t)AK7316_PARKLENS_DOWN[i][0], (uint32_t)AK7316_PARKLENS_DOWN[i][1]);
-			if(rc < 0)
+			if ( (AK7316_PARKLENS_DOWN[i][0] != 0xff) && (AK7316_PARKLENS_DOWN[i][1] != 0xff) )
 			{
-				CAM_ERR(CAM_ACTUATOR,"write failed ret : %d", rc);
-				goto free_power_settings;
-			} else {
-				CAM_INFO(CAM_ACTUATOR,"write register 0x%x: 0x%x sucess", AK7316_PARKLENS_DOWN[i][0], AK7316_PARKLENS_DOWN[i][1]);
+				rc = oplus_cam_actuator_ram_write(a_ctrl, (uint32_t)AK7316_PARKLENS_DOWN[i][0], (uint32_t)AK7316_PARKLENS_DOWN[i][1]);
+				if(rc < 0)
+				{
+					CAM_ERR(CAM_ACTUATOR,"write failed ret : %d", rc);
+					goto free_power_settings;
+				} else {
+					CAM_INFO(CAM_ACTUATOR,"write register 0x%x: 0x%x sucess", AK7316_PARKLENS_DOWN[i][0], AK7316_PARKLENS_DOWN[i][1]);
+				}
+				msleep(5);
 			}
-			msleep(5);
-		}
-		else
-		{
-			CAM_INFO(CAM_ACTUATOR,"set parklens success ");
-			break;
+			else
+			{
+				CAM_INFO(CAM_ACTUATOR,"set parklens success ");
+				break;
+			}
 		}
 	}
 

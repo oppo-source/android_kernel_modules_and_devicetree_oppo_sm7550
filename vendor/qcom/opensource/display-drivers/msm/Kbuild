@@ -161,13 +161,17 @@ msm_drm-$(CONFIG_DRM_MSM_DP_MST) += dp/dp_mst_drm.o
 
 msm_drm-$(CONFIG_DRM_MSM_DP_USBPD_LEGACY) += dp/dp_usbpd.o
 
+ifeq (${OPLUS_FEATURE_DISPLAY_ADFR},y)
+msm_drm-$(CONFIG_DRM_OPLUS) += \
+	../oplus/oplus_adfr.o
+endif
+
 #ifdef OPLUS_FEATURE_DISPLAY
 ###########################################################################################
 #build oplus so
 msm_drm-$(CONFIG_DRM_OPLUS) += ../oplus/oplus_dsi_support.o \
 	../oplus/oplus_display_private_api.o \
 	../oplus/oplus_dc_diming.o \
-	../oplus/oplus_adfr.o \
 	../oplus/oplus_display_temp_compensation.o \
 	../oplus/oplus_onscreenfingerprint.o \
 	../oplus/oplus_ffl.o \

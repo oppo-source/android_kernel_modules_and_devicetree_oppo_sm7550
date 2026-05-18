@@ -13,10 +13,8 @@
 #include <linux/regulator/consumer.h>
 #include <linux/of_gpio.h>
 #include <linux/gpio.h>
+#include <linux/version.h>
 #include "oplus_ir_core.h"
-#if defined (CONFIG_OPLUS_SENSOR_IR_USE_WL2866D)
-#include "wl2866d.h"
-#endif
 
 #define IR_BYTE_POS_INDEX                0
 #define IR_BIT_POS_INDEX                 1
@@ -31,7 +29,7 @@
 #define MIN_FREQUENCY 20000
 #define MAX_FREQUENCY 60000
 
-#if defined (OPLUS_FEATURE_CAMERA_COMMON) && defined (CONFIG_OPLUS_PMIC_COMMON)
+#if(defined (OPLUS_FEATURE_CAMERA_COMMON) && defined (CONFIG_OPLUS_PMIC_COMMON)) || (defined (CONFIG_OPLUS_SENSOR_IR_USE_WL2868C))
 enum wl2868c_ldo_num {
 	WL2868C_LDO1 = 1,
 	WL2868C_LDO2 = 2,
@@ -45,16 +43,6 @@ enum wl2868c_ldo_num {
 extern int wl2868c_test_i2c_enable(void);
 extern int wl2868c_voltage_output(unsigned int ldo_num, int vol);
 extern int wl2868c_ldo_set_disable(unsigned int ldo_num);
-#endif
-
-#if defined (CONFIG_OPLUS_SENSOR_IR_USE_WL2866D)
-extern int wl2866d_set_ldo_enable(enum WL2866D_SELECT ldonum, uint32_t voltage);
-extern int wl2866d_set_ldo_disable(enum WL2866D_SELECT ldonum);
-typedef int (*wl2866d_set_ldo_enable_ptr)(enum WL2866D_SELECT ldonum, uint32_t voltage);
-typedef int (*wl2866d_set_ldo_disable_ptr)(enum WL2866D_SELECT ldonum);
-
-static wl2866d_set_ldo_enable_ptr wl2866d_set_ldo_enable_t = NULL;
-static wl2866d_set_ldo_disable_ptr wl2866d_set_ldo_disable_t = NULL;
 #endif
 
 struct hw_core_config_t {
@@ -169,7 +157,7 @@ static int parse_hw_core_config(struct device *dev, struct ir_core* ir_core)
 	return 0;
 }
 
-static void __nocfi enable_ir_vdd(struct ir_core *ir_core)
+static void enable_ir_vdd(struct ir_core *ir_core)
 {
 	int retval = 0;
 	int ret = 0;
@@ -193,7 +181,7 @@ static void __nocfi enable_ir_vdd(struct ir_core *ir_core)
 		}
 	}
 
-#if defined (OPLUS_FEATURE_CAMERA_COMMON) && defined (CONFIG_OPLUS_PMIC_COMMON)
+#if(defined (OPLUS_FEATURE_CAMERA_COMMON) && defined (CONFIG_OPLUS_PMIC_COMMON)) || (defined (CONFIG_OPLUS_SENSOR_IR_USE_WL2868C))
 	if ((true ==  wl2868c_test_i2c_enable()) && (ir_core->core_config.vdd_type == IR_EXTERNAL_VDD_TYPE)) {
 		wl2868c_voltage_output(WL2868C_LDO5, ir_core->core_config.vdd_max_vol);
 		pr_info("oplus_ir_core:wl2868c config value %d \n", ir_core->core_config.vdd_max_vol);
@@ -201,18 +189,9 @@ static void __nocfi enable_ir_vdd(struct ir_core *ir_core)
 		pr_info("oplus_ir_core:wl2868c error status!\n");
 	}
 #endif
-
-#if defined (CONFIG_OPLUS_SENSOR_IR_USE_WL2866D)
-	if (ir_core->core_config.vdd_type == IR_EXTERNAL_VDD_TYPE && wl2866d_set_ldo_enable_t != NULL) {
-		wl2866d_set_ldo_enable_t(FRONT_AVDD2, (uint32_t)(ir_core->core_config.vdd_max_vol));
-		pr_info("oplus_ir_core:wl2866d config value %d \n", ir_core->core_config.vdd_max_vol);
-	} else {
-		pr_info("oplus_ir_core:wl2866d error status!\n");
-	}
-#endif
 }
 
-static void __nocfi disable_ir_vdd(struct ir_core *ir_core)
+static void disable_ir_vdd(struct ir_core *ir_core)
 {
 	int ret = 0;
 	if (ir_core->core_config.vdd_3v0 != NULL) {
@@ -227,21 +206,12 @@ static void __nocfi disable_ir_vdd(struct ir_core *ir_core)
 			}
 		}
 	}
-#if defined (OPLUS_FEATURE_CAMERA_COMMON) && defined (CONFIG_OPLUS_PMIC_COMMON)
+#if(defined (OPLUS_FEATURE_CAMERA_COMMON) && defined (CONFIG_OPLUS_PMIC_COMMON)) || (defined (CONFIG_OPLUS_SENSOR_IR_USE_WL2868C))
 	if ((true ==  wl2868c_test_i2c_enable()) && (ir_core->core_config.vdd_type == IR_EXTERNAL_VDD_TYPE)) {
 		pr_info("oplus_ir_core:wl2868c disable seq type EXT_LDO5");
 		wl2868c_ldo_set_disable(WL2868C_LDO5);
 	} else {
 		pr_info("oplus_ir_core: wl2868c ERROR status\n");
-	}
-#endif
-
-#if defined (CONFIG_OPLUS_SENSOR_IR_USE_WL2866D)
-	if (ir_core->core_config.vdd_type == IR_EXTERNAL_VDD_TYPE && wl2866d_set_ldo_disable_t != NULL) {
-		wl2866d_set_ldo_disable_t(FRONT_AVDD2);
-		pr_info("oplus_ir_core:wl2866d config value %d \n", ir_core->core_config.vdd_max_vol);
-	} else {
-		pr_info("oplus_ir_core:wl2866d error status!\n");
 	}
 #endif
 }
@@ -617,15 +587,6 @@ static int ir_core_probe(struct platform_device *pdev)
 	ir->inf = IR_HW_UNKOWN;
 
 	g_ir = ir;
-#if defined (CONFIG_OPLUS_SENSOR_IR_USE_WL2866D)
-	wl2866d_set_ldo_enable_t = symbol_get(wl2866d_set_ldo_enable);
-	wl2866d_set_ldo_disable_t = symbol_get(wl2866d_set_ldo_disable);
-
-	if (!wl2866d_set_ldo_enable_t || !wl2866d_set_ldo_disable_t) {
-		pr_err("Failed to get wl2866d functions\n");
-	}
-#endif
-
 	mutex_init(&g_ir->tx_mutex);
 	if (parse_hw_core_config(&pdev->dev, g_ir) < 0) {
 		misc_deregister(&ir->misc_dev);
@@ -638,32 +599,23 @@ static int ir_core_probe(struct platform_device *pdev)
 	return 0;
 }
 
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0))
+static void ir_core_remove(struct platform_device *pdev)
+#else  /* KERNEL_VERSION(6, 1, 0) */
 static int ir_core_remove(struct platform_device *pdev)
+#endif /* KERNEL_VERSION(6, 1, 0) */
 {
 	struct ir_core *ir = platform_get_drvdata(pdev);
-
-	if (ir != NULL && ir->core_config.use_ldo_gpio > 0) {
-		gpio_free(ir->core_config.use_ldo_gpio);
-		pr_err("oplus_ir_core:gpio_free use_ldo_gpio");
-	}
 
 	if (ir) {
 		misc_deregister(&ir->misc_dev);
 		kfree(ir);
 		ir = NULL;
 	}
-#if defined (CONFIG_OPLUS_SENSOR_IR_USE_WL2866D)
-	if (wl2866d_set_ldo_enable_t) {
-		symbol_put(wl2866d_set_ldo_enable);
-		wl2866d_set_ldo_enable_t = NULL;
-	}
-	if (wl2866d_set_ldo_disable_t) {
-		symbol_put(wl2866d_set_ldo_disable);
-		wl2866d_set_ldo_disable_t = NULL;
-	}
-#endif
-	pr_info("oplus_ir_core: ir_core_remove call\n");
+
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0))
 	return 0;
+#endif /* KERNEL_VERSION(6, 1, 0) */
 }
 
 static struct of_device_id ir_core_of_match_table[] = {

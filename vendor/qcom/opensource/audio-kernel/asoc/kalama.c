@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2023. Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2021-2023, Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
 #include <linux/clk.h>
@@ -63,6 +63,10 @@
 #endif
 #endif /* CONFIG_OPLUS_FEATURE_MM_FEEDBACK */
 
+#ifdef CONFIG_SND_SOC_OPLUS_PA_MANAGER
+#include "../oplus/qcom/oplus_speaker_manager/oplus_speaker_manager.h"
+#endif /* CONFIG_SND_SOC_OPLUS_PA_MANAGER */
+
 #define DRV_NAME "kalama-asoc-snd"
 #define __CHIPSET__ "KALAMA "
 #define MSM_DAILINK_NAME(name) (__CHIPSET__#name)
@@ -113,6 +117,10 @@ struct msm_asoc_mach_data {
 	int backend_used;
 	struct prm_earpa_hw_intf_config upd_config;
 	int wcd_used;
+#ifdef CONFIG_SND_SOC_OPLUS_PA_MANAGER
+	int pa_manager;
+	int rcv_as_l_spk;
+#endif /* CONFIG_SND_SOC_OPLUS_PA_MANAGER */
 };
 
 static bool is_initial_boot;
@@ -444,6 +452,7 @@ static const struct snd_soc_dapm_widget msm_int_dapm_widgets[] = {
 	SND_SOC_DAPM_MIC("Analog Mic3", NULL),
 	SND_SOC_DAPM_MIC("Analog Mic4", NULL),
 	SND_SOC_DAPM_MIC("Analog Mic5", NULL),
+	SND_SOC_DAPM_MIC("Analog Mic6", NULL),
 	SND_SOC_DAPM_MIC("Digital Mic0", msm_dmic_event),
 	SND_SOC_DAPM_MIC("Digital Mic1", msm_dmic_event),
 	SND_SOC_DAPM_MIC("Digital Mic2", msm_dmic_event),
@@ -1902,6 +1911,7 @@ static int msm_rx_tx_codec_init(struct snd_soc_pcm_runtime *rtd)
 	snd_soc_dapm_ignore_suspend(dapm, "Analog Mic3");
 	snd_soc_dapm_ignore_suspend(dapm, "Analog Mic4");
 	snd_soc_dapm_ignore_suspend(dapm, "Analog Mic5");
+	snd_soc_dapm_ignore_suspend(dapm, "Analog Mic6");
 
 	lpass_cdc_set_port_map(lpass_cdc_component, ARRAY_SIZE(sm_port_map), sm_port_map);
 
@@ -1957,6 +1967,29 @@ static int msm_rx_tx_codec_init(struct snd_soc_pcm_runtime *rtd)
 	//add for sp tuning tools get pcmid and miid
 	snd_soc_add_component_controls(component, oplus_sp_controls, ARRAY_SIZE(oplus_sp_controls));
 	#endif /* OPLUS_ARCH_EXTENDS */
+
+#ifdef CONFIG_SND_SOC_OPLUS_PA_MANAGER
+	// 2023/08/16  added for audio bring up
+	if (pdata->pa_manager == 1) {
+		if (pdata->rcv_as_l_spk == 1) {
+			set_pa_index_order(pdata->rcv_as_l_spk);
+		}
+
+		ret = oplus_add_pa_manager_snd_controls(component);
+		if (ret < 0) {
+			pr_err("%s: add oplus pa mangerr snd controls failed: %d\n",
+				__func__, ret);
+			return ret;
+		}
+
+		ret = oplus_add_analog_pa_manager_dapm(dapm);
+		if (ret < 0) {
+			pr_err("%s: add oplus pa manager dapm failed: %d\n",
+				__func__, ret);
+			return ret;
+		}
+	}
+#endif /* CONFIG_SND_SOC_OPLUS_PA_MANAGER */
 
 	pdata = snd_soc_card_get_drvdata(component->card);
 	if (!pdata->codec_root) {
@@ -2213,6 +2246,26 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
 			sizeof(struct msm_asoc_mach_data), GFP_KERNEL);
 	if (!pdata)
 		return -ENOMEM;
+
+#ifdef CONFIG_SND_SOC_OPLUS_PA_MANAGER
+	// 2023/07/27, Add for pa manager bringup
+	ret = of_property_read_u32(pdev->dev.of_node, "oplus,pa_manager",
+				&pdata->pa_manager);
+	if (!ret) {
+		pr_info("%s pa_manager: %d.\n", __func__, pdata->pa_manager);
+	} else {
+		pr_err("%s not use oplus pa manager.\n", __func__);
+		pdata->pa_manager = 0;
+	}
+	ret = of_property_read_u32(pdev->dev.of_node, "oplus,rcv_as_l_spk",
+				&pdata->rcv_as_l_spk);
+	if (!ret) {
+		pr_info("%s rcv_as_l_spk: %d.\n", __func__, pdata->rcv_as_l_spk);
+	} else {
+		pr_err("%s oplus not use rcs as left speaker\n", __func__);
+		pdata->rcv_as_l_spk = 0;
+	}
+#endif /* CONFIG_SND_SOC_OPLUS_PA_MANAGER */
 
 	of_property_read_u32(pdev->dev.of_node,
 						"qcom,wcd-disabled",

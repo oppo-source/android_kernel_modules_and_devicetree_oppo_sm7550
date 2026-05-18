@@ -9,7 +9,11 @@ OPLUS_KALAMA_BOARDS += \
 		benz-23871-crow-overlay-DVT1.dtbo \
 		benz-23061-crow-overlay.dtbo \
 		benz-23871-crow-overlay.dtbo \
-		jeep-24061-crow-overlay.dtbo
+		jeep-24061-crow-overlay.dtbo \
+		baikal-24034-crow-overlay.dtbo \
+		baikal-24341-crow-overlay.dtbo \
+		baikal-24034-crow-overlay-DVT1.dtbo \
+		baikal-24341-crow-overlay-DVT1.dtbo
 
 kalama-overlays-dtb-y += $(OPLUS_KALAMA_BOARDS) $(KALAMA_BASE_DTB) $(KALAMA_APQ_BASE_DTB)
 dtb-y += $(OPLUS_KALAMA_BOARDS) $(KALAMA_BASE_DTB) $(KALAMA_APQ_BASE_DTB)

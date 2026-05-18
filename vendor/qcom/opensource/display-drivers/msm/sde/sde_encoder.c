@@ -52,6 +52,8 @@
 #include "../oplus/oplus_display_panel_common.h"
 #include "../oplus/oplus_display_interface.h"
 #include <linux/ktime.h>
+#include <uapi/linux/sched/types.h>
+extern bool g_oplus_send_fps_code;
 #endif /* OPLUS_FEATURE_DISPLAY */
 
 #ifdef OPLUS_FEATURE_DISPLAY_ADFR
@@ -789,6 +791,7 @@ void sde_encoder_destroy(struct drm_encoder *drm_enc)
 			phys->ops.destroy(phys);
 			--sde_enc->num_phys_encs;
 			sde_enc->phys_vid_encs[i] = NULL;
+			sde_enc->phys_encs[i] = NULL;
 		}
 
 		phys = sde_enc->phys_cmd_encs[i];
@@ -796,6 +799,7 @@ void sde_encoder_destroy(struct drm_encoder *drm_enc)
 			phys->ops.destroy(phys);
 			--sde_enc->num_phys_encs;
 			sde_enc->phys_cmd_encs[i] = NULL;
+			sde_enc->phys_encs[i] = NULL;
 		}
 
 		phys = sde_enc->phys_encs[i];
@@ -3854,9 +3858,9 @@ static void sde_encoder_underrun_callback(struct drm_encoder *drm_enc,
 #ifdef OPLUS_FEATURE_DISPLAY
 	EXCEPTION_TRACKPOINT_REPORT("DisplayDriverID@@%d$$sde encoder underrun callback! Count=%d",
 			OPLUS_DISP_Q_ERROR_UNDERRUN, atomic_read(&phy_enc->underrun_cnt));
-	if (get_eng_version() == AGING) {
-		SDE_DBG_DUMP(SDE_DBG_BUILT_IN_ALL, "panic");
-	}
+	// if (get_eng_version() == AGING) {
+	// 	SDE_DBG_DUMP(SDE_DBG_BUILT_IN_ALL, "panic");
+	// }
 #endif /* OPLUS_FEATURE_DISPLAY */
 }
 
@@ -5211,6 +5215,147 @@ int oplus_apollo_delay_for_ts_rsc(struct drm_encoder *drm_enc)
 	return 0;
 }
 
+wait_queue_head_t sync_backlight_queue;
+int oplus_sync_backlight_vid_thread(void *data)
+{
+	struct dsi_display *display = get_main_display();
+	struct sde_connector *sde_conn;
+	int ret = 0;
+	u32 brightness = 0;
+
+	if (!display || !display->panel) {
+		SDE_ERROR("display is null\n");
+		return -EFAULT;
+	}
+
+	sde_conn = to_sde_connector(display->drm_conn);
+	while(!kthread_should_stop()) {
+		wait_event_interruptible(sync_backlight_queue, atomic_read(&sde_conn->bl_need_update));
+
+		brightness = sde_connector_get_property(sde_conn->base.state, CONNECTOR_PROP_SYNC_BACKLIGHT_LEVEL);
+		if((display->panel->power_mode == SDE_MODE_DPMS_ON) && brightness) {
+			char tag_name[64];
+			snprintf(tag_name, sizeof(tag_name), "%s: %d", display->display_type, brightness);
+
+			SDE_ATRACE_BEGIN(tag_name);
+			ret = oplus_set_brightness(sde_conn->bl_device, brightness);
+			SDE_ATRACE_END(tag_name);
+		}
+		sde_conn->bl_need_sync = false;
+		atomic_set(&sde_conn->bl_need_update, false);
+	}
+
+	return ret;
+}
+
+int __oplus_vid_sync_backlight_thread_ctl(bool enable)
+{
+	static struct task_struct *sync_backlight_thread = NULL;
+	struct dsi_display *display = oplus_display_get_current_display();
+	struct sde_connector *sde_conn;
+
+	if (!display || !display->panel) {
+		SDE_ERROR("display is null\n");
+		return -EINVAL;
+	}
+	sde_conn = to_sde_connector(display->drm_conn);
+
+	if(display->panel->panel_mode == DSI_OP_VIDEO_MODE) {
+		if(enable) {
+			if(!sync_backlight_thread) {
+				struct sched_param sp = {0};
+				init_waitqueue_head(&sync_backlight_queue);
+				if (sde_conn) {
+					atomic_set(&sde_conn->bl_need_update, false);
+				}
+				sync_backlight_thread = kthread_run(oplus_sync_backlight_vid_thread, NULL, "sync_backlight_vid");
+				if (IS_ERR(sync_backlight_thread)) {
+					pr_err("Failed to create sync_backlight_thread.\n");
+					return -EINVAL;
+				}
+
+				sp.sched_priority = 16;
+				sched_setscheduler(sync_backlight_thread, SCHED_FIFO, &sp);
+			} else if (sde_conn->bl_need_sync && display->panel->last_refresh_rate == 120) {
+				atomic_set(&sde_conn->bl_need_update, true);
+				wake_up_interruptible(&sync_backlight_queue);
+			}
+		} else {
+			if(sync_backlight_thread) {
+				kthread_stop(sync_backlight_thread);
+				sync_backlight_thread = NULL;
+			}
+		}
+	}
+
+	return 0;
+}
+
+int oplus_sync_panel_brightness_video(struct drm_encoder *drm_enc)
+{
+	struct sde_encoder_virt *sde_enc = NULL;
+	struct sde_encoder_phys *phys_encoder = NULL;
+	struct sde_connector *sde_conn = NULL;
+	struct dsi_display *display = NULL;
+	int ret = 0;
+	u32 brightness = 0;
+	u32 refresh_rate = 0;
+
+	sde_enc = to_sde_encoder_virt(drm_enc);
+	phys_encoder = sde_enc->phys_encs[0];
+	if (!phys_encoder || !phys_encoder->connector) {
+		SDE_ERROR("phys_encoder or connector is null\n");
+		return -EFAULT;
+	}
+
+	sde_conn = to_sde_connector(phys_encoder->connector);
+	if (!sde_conn) {
+		SDE_ERROR("sde_conn is null\n");
+		return -EFAULT;
+	}
+	if (!sde_conn->base.state) {
+		SDE_ERROR("sde_conn->base.state is null\n");
+		return -EFAULT;
+	}
+	if (sde_conn->connector_type != DRM_MODE_CONNECTOR_DSI) {
+		return 0;
+	}
+
+	display = sde_conn->display;
+	if (!display || !display->panel) {
+		SDE_ERROR("display is null\n");
+		return -EFAULT;
+	}
+	if (display->panel->panel_mode != DSI_OP_VIDEO_MODE) {
+		return 0;
+	}
+	if (display->panel->cur_mode)
+		refresh_rate = display->panel->cur_mode->timing.refresh_rate;
+
+	if(sde_conn->bl_need_sync && display->panel->last_refresh_rate != 120) {
+		brightness = sde_connector_get_property(sde_conn->base.state, CONNECTOR_PROP_SYNC_BACKLIGHT_LEVEL);
+		if((display->panel->power_mode == SDE_MODE_DPMS_ON) && brightness) {
+			char tag_name[64];
+			snprintf(tag_name, sizeof(tag_name), "%s: %d", display->display_type, brightness);
+			atomic_set(&sde_conn->bl_need_update, true);
+
+			SDE_ATRACE_BEGIN(tag_name);
+			ret = oplus_set_brightness(sde_conn->bl_device, brightness);
+			SDE_ATRACE_END(tag_name);
+			if (ret) {
+				SDE_ERROR("Failed to set brightness\n");
+				return ret;
+			}
+		}
+		sde_conn->bl_need_sync = false;
+		atomic_set(&sde_conn->bl_need_update, false);
+	}
+	display->panel->last_refresh_rate = refresh_rate;
+	g_oplus_send_fps_code = false;
+
+	return ret;
+}
+
 int oplus_sync_panel_brightness_v2(struct drm_encoder *drm_enc)
 {
 	struct sde_encoder_virt *sde_enc = NULL;
@@ -5221,7 +5366,7 @@ int oplus_sync_panel_brightness_v2(struct drm_encoder *drm_enc)
 	int rc = 0;
 	struct sde_encoder_phys_cmd *cmd_enc = NULL;
 	struct sde_encoder_phys_cmd_te_timestamp *te_timestamp;
-	s64 us_per_frame;
+	u32 us_per_frame;
 	u32 vsync_width;
 	u32 refresh_rate;
 	ktime_t last_te_timestamp;
@@ -5231,8 +5376,9 @@ int oplus_sync_panel_brightness_v2(struct drm_encoder *drm_enc)
 	u32 debounce_time;
 	char tag_name[64];
 	char vsync_width_name[64];
+#ifdef OPLUS_FEATURE_DISPLAY_HIGH_PRECISION
 	int high_precision_fps;
-
+#endif
 	sde_enc = to_sde_encoder_virt(drm_enc);
 	phys_encoder = sde_enc->phys_encs[0];
 
@@ -5254,6 +5400,10 @@ int oplus_sync_panel_brightness_v2(struct drm_encoder *drm_enc)
 	if (display == NULL)
 		return -EFAULT;
 
+	if (display->panel->panel_mode != DSI_OP_CMD_MODE) {
+		return 0;
+	}
+
 	cmd_enc = to_sde_encoder_phys_cmd(phys_encoder);
 	if (cmd_enc == NULL) {
 		return -EFAULT;
@@ -5261,12 +5411,14 @@ int oplus_sync_panel_brightness_v2(struct drm_encoder *drm_enc)
 
 	//delay when timing switch for RSC.
 	oplus_apollo_delay_for_ts_rsc(drm_enc);
-
+#ifdef OPLUS_FEATURE_DISPLAY_HIGH_PRECISION
 	high_precision_fps = oplus_adfr_get_panel_high_precision_state(display);
 	if (high_precision_fps > 0) {
 		us_per_frame = 1000000 / high_precision_fps;
 		vsync_width = us_per_frame >> 2;
-	} else {
+	} else
+#endif
+	{
 		us_per_frame = get_current_vsync_period(sde_enc->cur_master->connector);
 		vsync_width = get_current_vsync_width(sde_enc->cur_master->connector);
 	}
@@ -5515,6 +5667,7 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 		}
 #endif
 		oplus_sync_panel_brightness_v2(drm_enc);
+		__oplus_vid_sync_backlight_thread_ctl(true);
 	}
 	oplus_set_osc_status(drm_enc);
 #endif /* OPLUS_FEATURE_DISPLAY */
@@ -5558,6 +5711,9 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 #ifdef OPLUS_FEATURE_DISPLAY_HIGH_PRECISION
 	oplus_adfr_high_precision_handle(sde_enc);
 #endif /* OPLUS_FEATURE_DISPLAY_HIGH_PRECISION */
+#ifdef OPLUS_FEATURE_DISPLAY
+	oplus_sync_panel_brightness_video(drm_enc);
+#endif /* OPLUS_FEATURE_DISPLAY */
 
 	/* All phys encs are ready to go, trigger the kickoff */
 	_sde_encoder_kickoff_phys(sde_enc, config_changed);

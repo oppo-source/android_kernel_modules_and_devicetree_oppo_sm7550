@@ -32,7 +32,7 @@ struct sensor_fb_conf {
 	char *fb_event_id;
 };
 
-
+#if !IS_ENABLED(CONFIG_OPLUS_FEATURE_TRACE_SENSOR)
 enum sensor_fb_event_id {
 	FD_HEAD_EVENT_ID = 0,
 	/*1~100*/
@@ -70,6 +70,10 @@ enum sensor_fb_event_id {
 	ACCEL_DATA_BLOCK_ID = 208,
 	ACCEL_SUB_DATA_BLOCK_ID = 209,
 	ACCEL_DATA_FULL_RANGE_ID = 210,
+	ACCEL_SW_RESET_ID = 211,
+	ACCEL_NO_DATA_ID = 212,
+	ANY_MOTION_ENABLE_FAIL_ID = 213,
+	ACCEL_CHANGE_FSR_FAIL_ID = 214,
 
 	/*250~300*/
 	ACCEL_SUB_INIT_FAIL_ID = 250,
@@ -81,6 +85,7 @@ enum sensor_fb_event_id {
 	ACCEL_SUB_ORIGIN_DATA_TO_ZERO_ID = 256,
 	ACCEL_SUB_CALI_DATA_ID = 257,
 	ACCEL_SUB_DATA_FULL_RANGE_ID = 258,
+	ACCEL_SUB_NO_DATA_ID = 259,
 
 	/*300~350*/
 	GYRO_INIT_FAIL_ID = 300,
@@ -92,6 +97,11 @@ enum sensor_fb_event_id {
 	GYRO_ORIGIN_DATA_TO_ZERO_ID = 306,
 	GYRO_CALI_DATA_ID = 307,
 	GYRO_DATA_BLOCK_ID = 308,
+	GYRO_OTC_K_ID = 309,
+	GYRO_OTC_B_ID = 310,
+	GYRO_OTC_BIAS_ID = 311,
+	GYRO_OTC_TEMP_ID = 312,
+	GYRO_NO_DATA_ID = 313,
 
 	/*350~400*/
 	GYRO_SUB_INIT_FAIL_ID = 350,
@@ -103,6 +113,7 @@ enum sensor_fb_event_id {
 	GYRO_SUB_ORIGIN_DATA_TO_ZERO_ID = 356,
 	GYRO_SUB_CALI_DATA_ID = 357,
 	GYRO_SUB_DATA_BLOCK_ID = 358,
+	GYRO_SUB_NO_DATA_ID = 359,
 
 	/*400~500*/
 	MAG_INIT_FAIL_ID = 400,
@@ -115,6 +126,8 @@ enum sensor_fb_event_id {
 	MAG_CALI_DATA_ID = 407,
 	MAG_DATA_BLOCK_ID = 408,
 	MAG_DATA_FULL_RANGE_ID = 409,
+	MAG_NO_DATA_ID = 410,
+	MAG_ENABLE_FAIL_ID = 411,
 
 	/*500~600*/
 	SAR_INIT_FAIL_ID = 500,
@@ -161,6 +174,19 @@ enum sensor_fb_event_id {
 	/*1000*/
 	ALAILABLE_SENSOR_LIST_ID = 1000,
 
+	/*1001~1099*/
+	PICKUP_COUNT_ID = 1001,
+	ELEVATOR_COUNT_ID = 1002,
+	MEASUREMENT_COUNT_ID = 1003,
+	POCKET_COUNT_ID = 1004,
+	GESTURE_PROX_COUNT_ID = 1005,
+	PHONE_PROX_COUNT_ID = 1006,
+	SHAKING_COUNT_ID = 1007,
+	FP_DISPLAY_COUNT_ID = 1008,
+	PHONE_HEAD_COUNT_ID = 1009,
+	USND_NEAR_PRECISION_ID = 1010,
+	USND_FAR_PRECISION_ID = 1011,
+
 	/*1100~1200*/
 	CCT_I2C_ERR_ID = 1100,
 
@@ -169,6 +195,7 @@ enum sensor_fb_event_id {
 	HAL_QMI_ERROR = 10001,
 	HAL_SENSOR_TIMESTAMP_ERROR = 10002,
 };
+#endif
 
 struct fd_data {
 	int data_x;
@@ -196,6 +223,7 @@ struct sensor_fb_cxt {
 	/*struct miscdevice sensor_fb_dev;*/
 	struct platform_device *sensor_fb_dev;
 	spinlock_t   rw_lock;
+	spinlock_t   rw_lock_log;
 	wait_queue_head_t wq;
 	struct task_struct *report_task; /*kernel thread*/
         struct task_struct *poll_task;
@@ -208,4 +236,23 @@ struct sensor_fb_cxt {
         struct delayed_work enable_sensor_work;
         struct hf_client *client;
 };
+typedef enum {
+	LOG_OFF = 0,
+	FATAL = 1,
+	ERROR = 2,
+	INFO = 3,
+	DEBUG = 4,
+	MAX_LOG_LEVEL
+} log_level_t;
+
+typedef struct {
+	log_level_t log_level;
+} sensor_log_module_t;
+
+typedef struct {
+	sensor_log_module_t sensors[SENSOR_TYPE_SENSOR_MAX];
+} log_center_t;
+
+log_center_t *oplus_get_log_center(void);
+
 #endif /*__SENSOR_FEEDBACK_H__*/

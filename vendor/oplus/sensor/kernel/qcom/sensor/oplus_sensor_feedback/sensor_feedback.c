@@ -27,6 +27,10 @@
 #if defined(CONFIG_OPLUS_FEATURE_FEEDBACK) || defined(CONFIG_OPLUS_FEATURE_FEEDBACK_MODULE)
 #include <soc/oplus/system/kernel_fb.h>
 #endif
+#if IS_ENABLED(CONFIG_OPLUS_FEATURE_TRACE_SENSOR)
+#include <soc/oplus/system/oplus_trace_sensor.h>
+static bool enable_report = false;
+#endif
 
 #define ALIGN4(s) ((sizeof(s) + 3)&(~0x3))
 
@@ -68,11 +72,21 @@ struct msm_rpmh_master_data {
 	enum master_pid pid;
 };
 
-#define SENSOR_DEVICE_TYPE      "10002"
-#define SENSOR_POWER_TYPE       "10003"
+#ifndef SENSOR_DEVICE_TYPE
+#define SENSOR_DEVICE_TYPE	  "10002"
+#endif
+#ifndef SENSOR_POWER_TYPE
+#define SENSOR_POWER_TYPE	   "10003"
+#endif
+#ifndef SENSOR_STABILITY_TYPE
 #define SENSOR_STABILITY_TYPE   "10004"
-#define SENSOR_PFMC_TYPE        "10005"
-#define SENSOR_MEMORY_TYPE      "10006"
+#endif
+#ifndef SENSOR_PFMC_TYPE
+#define SENSOR_PFMC_TYPE		"10005"
+#endif
+#ifndef SENSOR_MEMORY_TYPE
+#define SENSOR_MEMORY_TYPE	  "10006"
+#endif
 
 #define SENSOR_DEBUG_DEVICE_TYPE      "20002"
 #define SENSOR_DEBUG_POWER_TYPE       "20003"
@@ -81,7 +95,7 @@ struct msm_rpmh_master_data {
 #define SENSOR_DEBUG_MEMORY_TYPE      "20006"
 
 #define PHY_SENSOR_NUM          18
-#define VIR_SENSOR_NUM          30
+#define VIR_SENSOR_NUM          31
 
 //extern int oplus_subsystem_sleeptime(char *name, u64 *sleeptime);
 static struct sensor_fb_cxt *g_sensor_fb_cxt = NULL;
@@ -149,7 +163,14 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{ACCEL_DATA_BLOCK_ID, "device_acc_data_block", SENSOR_DEVICE_TYPE},
 	{ACCEL_SUB_DATA_BLOCK_ID, "device_sub_acc_data_block", SENSOR_DEVICE_TYPE},
 	{ACCEL_DATA_FULL_RANGE_ID, "device_acc_data_full_range", SENSOR_DEVICE_TYPE},
+	{ACCEL_SW_RESET_ID, "device_acc_sw_reset", SENSOR_DEVICE_TYPE},
+	{ACCEL_NO_DATA_ID, "device_acc_no_data", SENSOR_DEVICE_TYPE},
+	{ANY_MOTION_ENABLE_FAIL_ID, "device_any_motion_enable_fail", SENSOR_DEVICE_TYPE},
+	{ACCEL_CHANGE_FSR_FAIL_ID, "device_acc_change_fsr_fail", SENSOR_DEVICE_TYPE},
 
+	{ACCEL_SUB_I2C_ERR_ID, "device_acc_sub_i2c_err", SENSOR_DEVICE_TYPE},
+	{ACCEL_SUB_NO_DATA_ID, "device_acc_sub_no_data", SENSOR_DEVICE_TYPE},
+	{ACCEL_SUB_ESD_REST_ID, "device_acc_sub_esd_reset", SENSOR_DEVICE_TYPE},
 
 	{GYRO_INIT_FAIL_ID, "device_gyro_init_fail", SENSOR_DEVICE_TYPE},
 	{GYRO_I2C_ERR_ID, "device_gyro_i2c_err", SENSOR_DEVICE_TYPE},
@@ -160,8 +181,15 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{GYRO_ORIGIN_DATA_TO_ZERO_ID, "device_gyro_to_zero", SENSOR_DEBUG_DEVICE_TYPE},
 	{GYRO_CALI_DATA_ID, "device_gyro_cali_data", SENSOR_DEBUG_DEVICE_TYPE},
 	{GYRO_DATA_BLOCK_ID, "device_gyro_data_block", SENSOR_DEVICE_TYPE},
-	{GYRO_SUB_DATA_BLOCK_ID, "device_gyro_sub_data_block", SENSOR_DEVICE_TYPE},
+	{GYRO_OTC_K_ID, "device_gyro_otc_k", SENSOR_DEVICE_TYPE},
+	{GYRO_OTC_B_ID, "device_gyro_otc_b", SENSOR_DEVICE_TYPE},
+	{GYRO_OTC_BIAS_ID, "device_gyro_otc_bias", SENSOR_DEVICE_TYPE},
+	{GYRO_OTC_TEMP_ID, "device_gyro_otc_temp", SENSOR_DEVICE_TYPE},
+	{GYRO_NO_DATA_ID, "device_gyro_no_data", SENSOR_DEVICE_TYPE},
 
+	{GYRO_SUB_DATA_BLOCK_ID, "device_gyro_sub_data_block", SENSOR_DEVICE_TYPE},
+	{GYRO_SUB_NO_DATA_ID, "device_gyro_sub_no_data", SENSOR_DEVICE_TYPE},
+	{GYRO_SUB_ESD_REST_ID, "device_gyro_sub_esd_reset", SENSOR_DEVICE_TYPE},
 
 	{MAG_INIT_FAIL_ID, "device_mag_init_fail", SENSOR_DEVICE_TYPE},
 	{MAG_I2C_ERR_ID, "device_mag_i2c_err", SENSOR_DEVICE_TYPE},
@@ -173,6 +201,8 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{MAG_CALI_DATA_ID, "device_mag_cali_data", SENSOR_DEBUG_DEVICE_TYPE},
 	{MAG_DATA_BLOCK_ID, "device_mag_data_block_data", SENSOR_DEBUG_DEVICE_TYPE},
 	{MAG_DATA_FULL_RANGE_ID, "device_mag_data_full_range", SENSOR_DEBUG_DEVICE_TYPE},
+	{MAG_NO_DATA_ID, "device_mag_no_data_range", SENSOR_DEVICE_TYPE},
+	{MAG_ENABLE_FAIL_ID, "device_mag_enable_fail_range", SENSOR_DEVICE_TYPE},
 
 
 	{SAR_INIT_FAIL_ID, "device_sar_init_fail", SENSOR_DEVICE_TYPE},
@@ -189,9 +219,19 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{BAROMETER_I2C_ERR_ID, "device_barometer_i2c_err", SENSOR_DEVICE_TYPE},
 
 	{HALL_I2C_ERR_ID, "device_hall_i2c_err", SENSOR_DEVICE_TYPE},
+	{HALL_STYLUS_DETECT_INIT_FAIL_ID, "stylus_detect_init_fail", SENSOR_DEVICE_TYPE},
+	{HALL_STYLUS_DETECT_I2C_ERR_ID, "stylus_detect_i2c_err", SENSOR_DEVICE_TYPE},
+	{HALL_STYLUS_DETECT_NO_DATA_ID, "stylus_detect_no_data_err", SENSOR_DEVICE_TYPE},
 
 	{FOLD_DEVICE_FOLDE_COUNT_ID, "device_fold_count", SENSOR_DEVICE_TYPE},
 	{FOLD_DEVICE_USE_HALL_ANGLE_COUNT_ID, "device_use_hall_angle_count", SENSOR_DEVICE_TYPE},
+	{HINGE_DETECT_INTERVAL_TIME_ID, "device_hinge_detect_interval_time_id", SENSOR_DEVICE_TYPE},
+	{HINGE_DETECT_SUB_ACCEL_INIT_FAIL_ID, "device_hinge_detect_sub_accel_init_fail_id", SENSOR_DEVICE_TYPE},
+	{HINGE_DETECT_SUB_ACCEL_DATA_LOST_ID, "device_hinge_detect_sub_accel_data_lost_id", SENSOR_DEVICE_TYPE},
+	{HINGE_DETECT_FOLD_HALL_INIT_FAIL_ID, "device_hinge_detect_fold_hall_init_fail_id", SENSOR_DEVICE_TYPE},
+	{HINGE_DETECT_FOLD_HALL_DATA_LOST_ID, "device_hinge_detect_fold_hall_data_lost_id", SENSOR_DEVICE_TYPE},
+	{HINGE_DETECT_MAIN_ACCEL_INIT_FAIL_ID, "device_hinge_detect_main_accel_init_fail_id", SENSOR_DEVICE_TYPE},
+	{HINGE_DETECT_MAIN_ACCEL_DATA_LOST_ID, "device_hinge_detect_main_accel_data_lost_id", SENSOR_DEVICE_TYPE},
 
 	{FREE_FALL_TRIGGER_ID, "device_free_fall", SENSOR_DEVICE_TYPE},
 
@@ -235,6 +275,7 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{POWER_PAD_WISE_RGB_INFO_ID, "debug_power_pad_wise_rgb_info", SENSOR_DEBUG_POWER_TYPE},
 	{POWER_POCKET_INFO_ID, "debug_power_pocket_info", SENSOR_DEBUG_POWER_TYPE},
 	{POWER_SUB_DEVICE_ORIENT_INFO_ID, "debug_power_sub_device_orient_info", SENSOR_DEBUG_POWER_TYPE},
+	{POWER_CHOP_INFO_ID, "debug_power_chop_info", SENSOR_DEBUG_POWER_TYPE},
 
 
 	{DOUBLE_TAP_REPORTED_ID, "device_double_tap_reported", SENSOR_DEBUG_DEVICE_TYPE},
@@ -307,6 +348,7 @@ static char *virtual_sensor_list[VIR_SENSOR_NUM] =
 	"pad_wise_rgb",
 	"pocket",
 	"sub_device_orient",
+	"chop",
 };
 void send_uevent_to_fb(int monitor_info) {
 	struct device *dev=NULL;
@@ -841,7 +883,7 @@ int procce_special_event_id(unsigned short event_id, int count,
 			}
 		}
 		ret = 1;
-	} else if (event_id >= POWER_ACCEL_INFO_ID && event_id <= POWER_SUB_DEVICE_ORIENT_INFO_ID) {
+	} else if (event_id >= POWER_ACCEL_INFO_ID && event_id <= POWER_CHOP_INFO_ID) {
 		index = find_event_id(event_id);
 		if (index >= 0) {
 			pr_info("%s: req_count:%d, wakeup_rate:%d\n",
@@ -941,6 +983,14 @@ static int parse_shr_info(struct sensor_fb_cxt *sensor_fb_cxt)
 		oplus_kevent_fb(FB_SENSOR, g_fb_conf[index].fb_event_id, payload);
 		pr_info("send oplus kevent fb\n");
 #endif
+#if IS_ENABLED(CONFIG_OPLUS_FEATURE_TRACE_SENSOR)
+
+		if (enable_report) {
+			oplus_trace_sensor_fault_report(g_fb_conf[index].event_id,
+					g_fb_conf[index].fb_event_id, g_fb_conf[index].fb_field,
+					sensor_fb_cxt->fb_smem.event[count].count);
+		}
+#endif
 	}
 
 	return ret;
@@ -983,7 +1033,7 @@ static int sensor_report_thread(void *arg)
 		spin_unlock(&sensor_fb_cxt->rw_lock);
 	}
 
-	pr_info("sensor_feedback ret =%s\n", ret);
+	pr_info("sensor_feedback ret =%d\n", ret);
 	return ret;
 }
 
@@ -1243,15 +1293,21 @@ alloc_sensor_fb_failed:
 	return err;
 }
 
-
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0))
+static void sensor_feedback_remove(struct platform_device *pdev)
+#else /* KERNEL_VERSION(6, 1, 0) */
 static int sensor_feedback_remove(struct platform_device *pdev)
+#endif /* KERNEL_VERSION(6, 1, 0) */
 {
 	struct sensor_fb_cxt *sensor_fb_cxt = g_sensor_fb_cxt;
 	sysfs_remove_group(&sensor_fb_cxt->sensor_fb_dev->dev.kobj,
 		&sensor_feedback_attribute_group);
 	kfree(sensor_fb_cxt);
 	g_sensor_fb_cxt = NULL;
+
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0))
 	return 0;
+#endif /* KERNEL_VERSION(6, 1, 0) */
 }
 
 static const struct of_device_id of_drv_match[] = {

@@ -8,6 +8,9 @@
 
 static struct virtual_sensor_context *virtual_sensor_context_obj;
 static struct virtual_sensor_init_info *virtual_sensor_init_list[max_virtual_sensor_support] = { 0 };
+#ifdef _USE_VIRTUAL_SENSOR_AS_MODULE
+struct delayed_work vs_work;
+#endif
 
 void oplus_init_sensor_state(struct SensorState *mSensorState)
 {
@@ -191,6 +194,7 @@ void oplus_init_sensor_state(struct SensorState *mSensorState)
 	pr_err("set gain = 1----\n");
 	#endif
 }
+EXPORT_SYMBOL_GPL(oplus_init_sensor_state);
 
 static struct virtual_sensor_context *virtual_sensor_context_alloc_object(void)
 {
@@ -323,6 +327,7 @@ void virtual_sensor_report_data(struct data_unit_t *data,int handle)
 	}
 
 }
+EXPORT_SYMBOL_GPL(virtual_sensor_report_data);
 
 #ifndef CONFIG_NANOHUB
 static int virtual_sensor_enable_and_batch(int index)
@@ -711,6 +716,7 @@ int virtual_sensor_register_control_path(struct virtual_sensor_control_path *ctl
 		handle);
 	return 0;
 }
+EXPORT_SYMBOL_GPL(virtual_sensor_register_control_path);
 
 int virtual_sensor_data_report(struct oplus_sensor_event *event)
 {
@@ -753,6 +759,7 @@ int virtual_sensor_data_report(struct oplus_sensor_event *event)
 	}
 	return err;
 }
+EXPORT_SYMBOL_GPL(virtual_sensor_data_report);
 
 int virtual_sensor_flush_report(int handle)
 {
@@ -766,6 +773,7 @@ int virtual_sensor_flush_report(int handle)
 	err = oplus_sensor_input_event(virtual_sensor_context_obj->mdev.minor, &event);
 	return err;
 }
+EXPORT_SYMBOL_GPL(virtual_sensor_flush_report);
 
 static int virtual_sensor_probe(void)
 {
@@ -851,15 +859,38 @@ int virtual_sensor_driver_add(struct virtual_sensor_init_info *obj, int handle)
 			handle);
 	return err;
 }
+EXPORT_SYMBOL_GPL(virtual_sensor_driver_add);
+
+#ifdef _USE_VIRTUAL_SENSOR_AS_MODULE
+static void virtual_sensor_work(struct work_struct *dwork)
+{
+	unsigned int wait_for_sensor = 4000;
+	int err = 0;
+
+	msleep_interruptible(wait_for_sensor);
+	err = virtual_sensor_probe();
+	if (err) {
+		pr_err("failed to register virtual_sensor driver\n");
+	} else {
+		pr_err("virtual_sensor registered\n");
+	}
+
+	return;
+}
+#endif
 
 static int __init virtual_sensor_init(void)
 {
-	pr_debug("%s\n", __func__);
-
+	pr_err("%s\n", __func__);
+#ifdef _USE_VIRTUAL_SENSOR_AS_MODULE
+	INIT_DELAYED_WORK(&vs_work, virtual_sensor_work);
+	schedule_delayed_work(&vs_work, msecs_to_jiffies(100));
+#else
 	if (virtual_sensor_probe()) {
 		pr_err("failed to register virtual_sensor driver\n");
 		return -ENODEV;
 	}
+#endif
 
 	return 0;
 }
@@ -869,6 +900,11 @@ static void __exit virtual_sensor_exit(void)
 	virtual_sensor_remove();
 }
 
+#ifdef _USE_VIRTUAL_SENSOR_AS_MODULE
+module_init(virtual_sensor_init);
+#else
 late_initcall(virtual_sensor_init);
+#endif
+module_exit(virtual_sensor_exit);
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("VIRTUAL_SENSOR device driver");

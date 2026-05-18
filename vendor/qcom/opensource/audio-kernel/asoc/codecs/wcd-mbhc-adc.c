@@ -1495,6 +1495,11 @@ exit:
 	mbhc->mbhc_cb->lock_sleep(mbhc, false);
 
 	#if IS_ENABLED(CONFIG_OPLUS_FEATURE_MM_FEEDBACK)
+	if (mbhc->fb_ctl & TEST_HEADPHONE_FEEDBACK_10009) {
+		plug_type = MBHC_PLUG_TYPE_INVALID;
+		pr_info("%s: just for test 10009, set plug_type = %d\n", __func__, plug_type);
+	}
+
 	if ((plug_type != MBHC_PLUG_TYPE_HEADSET) &&
 	    (plug_type != MBHC_PLUG_TYPE_HEADPHONE) &&
 	    !((plug_type == MBHC_PLUG_TYPE_HIGH_HPH) && (retry == HIGH_HPH_DETECT_RETRY_CNT))) {

@@ -603,6 +603,7 @@ int dsi_panel_tx_cmd_set(struct dsi_panel *panel,
 		return -EINVAL;
 
 #ifdef OPLUS_FEATURE_DISPLAY
+	SDE_ATRACE_BEGIN(cmd_set_prop_map[type]);
 	oplus_panel_cmd_switch(panel, &type);
 	if (panel->oplus_priv.directional_onepulse_switch) {
 		if (oplus_panel_pwm_switch_cmdq_delay_handle(panel, type))
@@ -686,6 +687,7 @@ error:
 				panel->oplus_priv.vendor_name, cmd_set_prop_map[type], rc);
 		WARN_ON(rc);
 	}
+	SDE_ATRACE_END(cmd_set_prop_map[type]);
 #endif /* OPLUS_FEATURE_DISPLAY */
 	return rc;
 }
@@ -1428,7 +1430,30 @@ static int dsi_panel_parse_misc_host_config(struct dsi_host_common_cfg *host,
 		host->dma_sched_line = 0;
 	else
 		host->dma_sched_line = line_no;
+#ifdef OPLUS_FEATURE_DISPLAY
+	rc = utils->read_u32(utils->data, "qcom,mdss-dsi-dma-schedule-line-60",
+				  &line_no);
+	if (rc)
+		host->dma_sched_line_60 = 0;
+	else
+		host->dma_sched_line_60 = line_no;
 
+	rc = utils->read_u32(utils->data, "qcom,mdss-dsi-dma-schedule-line-90",
+				  &line_no);
+	if (rc)
+		host->dma_sched_line_90 = 0;
+	else
+		host->dma_sched_line_90 = line_no;
+
+	rc = utils->read_u32(utils->data, "qcom,mdss-dsi-dma-schedule-line-120",
+				  &line_no);
+	if (rc)
+		host->dma_sched_line_120 = 0;
+	else
+		host->dma_sched_line_120 = line_no;
+	DSI_ERR("[%s] DMA scheduling parameters Line[60][%d], Line[90][%d], Line[120][%d]\n", name,
+			host->dma_sched_line_60, host->dma_sched_line_90, host->dma_sched_line_120);
+#endif
 	rc = utils->read_u32(utils->data, "qcom,mdss-dsi-dma-schedule-window",
 				  &window);
 	if (rc)
@@ -3587,7 +3612,8 @@ static int dsi_panel_parse_dsc_params(struct dsi_display_mode *mode,
 		goto error;
 	}
 
-	rc = sde_dsc_populate_dsc_private_params(&priv_info->dsc, intf_width);
+	rc = sde_dsc_populate_dsc_private_params(&priv_info->dsc, intf_width,
+			priv_info->widebus_support);
 	if (rc) {
 		DSI_DEBUG("failed populating other dsc params\n");
 		rc = -EINVAL;
@@ -5002,12 +5028,6 @@ int dsi_panel_get_mode(struct dsi_panel *panel,
 	mutex_lock(&panel->panel_lock);
 	utils = &panel->utils;
 
-	mode->priv_info = kzalloc(sizeof(*mode->priv_info), GFP_KERNEL);
-	if (!mode->priv_info) {
-		rc = -ENOMEM;
-		goto done;
-	}
-
 	prv_info = mode->priv_info;
 
 	timings_np = utils->get_child_by_name(utils->data,
@@ -5125,12 +5145,8 @@ int dsi_panel_get_mode(struct dsi_panel *panel,
 		}
 #endif /* OPLUS_FEATURE_DISPLAY_ONSCREENFINGERPRINT */
 	}
-	goto done;
 
 parse_fail:
-	kfree(mode->priv_info);
-	mode->priv_info = NULL;
-done:
 	utils->data = utils_data;
 	mutex_unlock(&panel->panel_lock);
 	return rc;

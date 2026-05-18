@@ -72,7 +72,7 @@ static int lux_aod_data_report(struct data_unit_t *input_event)
 	return virtual_sensor_data_report(&event);
 }
 
-static int lux_aod_flush_report()
+static int lux_aod_flush_report(void)
 {
 	return virtual_sensor_flush_report(ID_LUX_AOD);
 }
@@ -147,6 +147,7 @@ static struct virtual_sensor_init_info lux_aodhub_init_info = {
 
 static int __init lux_aodhub_init(void)
 {
+	pr_err("%s\n", __func__);
 	virtual_sensor_driver_add(&lux_aodhub_init_info, ID_LUX_AOD);
 	return 0;
 }

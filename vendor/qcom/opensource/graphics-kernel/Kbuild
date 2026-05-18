@@ -11,6 +11,10 @@ ifeq ($(ANDROID_BUILD_TOP),)
 CONFIG_QCOM_KGSL = m
 endif
 
+#ifdef OPLUS_SYNC_FENCE
+CONFIG_OPLUS_SYNC_FENCE = m
+#endif
+
 ifeq ($(CONFIG_ARCH_WAIPIO), y)
 	include $(KGSL_PATH)/config/gki_waipiodisp.conf
 endif
@@ -32,8 +36,18 @@ endif
 ifeq ($(CONFIG_ARCH_KONA), y)
         include $(KGSL_PATH)/config/gki_kona.conf
 endif
+ifeq ($(CONFIG_ARCH_SDM670), y)
+	include $(KGSL_PATH)/config/gki_qcs605.conf
+endif
+ifeq ($(CONFIG_ARCH_BENGAL), y)
+        include $(KGSL_PATH)/config/gki_bengal.conf
+endif
+ifeq ($(CONFIG_ARCH_SCUBA), y)
+	include $(KGSL_PATH)/config/gki_scuba.conf
+endif
 
-ccflags-y += -I$(KGSL_PATH) -I$(KGSL_PATH)/include/linux -I$(KGSL_PATH)/include -I$(KERNEL_SRC)/drivers/devfreq -I$(KERNEL_SRC)/drivers/iommu -I$(KERNEL_SRC)/mm/oplus_mm
+# add for OPLUS_SYNC_FENCE
+ccflags-y += -I$(KGSL_PATH) -I$(KGSL_PATH)/include/linux -I$(KGSL_PATH)/include -I$(KERNEL_SRC)/drivers/devfreq -I$(KERNEL_SRC)/drivers/iommu -I$(KERNEL_SRC)/mm/oplus_mm -I$(KERNEL_SRC)
 
 obj-$(CONFIG_QCOM_KGSL) += msm_kgsl.o
 
@@ -120,3 +134,8 @@ msm_kgsl-$(CONFIG_QCOM_KGSL_CORESIGHT) += adreno_a5xx_coresight.o
 msm_kgsl-$(CONFIG_QCOM_KGSL_CORESIGHT) += adreno_a6xx_coresight.o
 msm_kgsl-$(CONFIG_QCOM_KGSL_CORESIGHT) += adreno_gen7_coresight.o
 msm_kgsl-$(CONFIG_DEBUG_FS) += adreno_debugfs.o adreno_profile.o
+
+#ifdef OPLUS_SYNC_FENCE
+obj-$(CONFIG_OPLUS_SYNC_FENCE) += oplus_sync_fence.o
+oplus_sync_fence-y = oplus_sync_fence/oplus_sync_file.o
+#endif

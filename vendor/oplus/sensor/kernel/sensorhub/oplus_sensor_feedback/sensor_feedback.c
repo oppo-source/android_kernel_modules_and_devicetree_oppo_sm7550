@@ -29,6 +29,10 @@
 #if defined(CONFIG_OPLUS_FEATURE_FEEDBACK) || defined(CONFIG_OPLUS_FEATURE_FEEDBACK_MODULE)
 #include <soc/oplus/system/kernel_fb.h>
 #endif
+#if IS_ENABLED(CONFIG_OPLUS_FEATURE_TRACE_SENSOR)
+#include <soc/oplus/system/oplus_trace_sensor.h>
+static bool enable_report = false;
+#endif
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0))
 #ifndef PDE_DATA
@@ -36,11 +40,21 @@
 #endif
 #endif
 
+#ifndef SENSOR_DEVICE_TYPE
 #define SENSOR_DEVICE_TYPE	  "10002"
+#endif
+#ifndef SENSOR_POWER_TYPE
 #define SENSOR_POWER_TYPE	   "10003"
+#endif
+#ifndef SENSOR_STABILITY_TYPE
 #define SENSOR_STABILITY_TYPE   "10004"
+#endif
+#ifndef SENSOR_PFMC_TYPE
 #define SENSOR_PFMC_TYPE		"10005"
+#endif
+#ifndef SENSOR_MEMORY_TYPE
 #define SENSOR_MEMORY_TYPE	  "10006"
+#endif
 
 #define SENSOR_DEBUG_DEVICE_TYPE	  "20002"
 #define SENSOR_DEBUG_POWER_TYPE	   "20003"
@@ -49,7 +63,9 @@
 #define SENSOR_DEBUG_MEMORY_TYPE	  "20006"
 
 #define CUST_ACTION_SET_MEM_ADDR 10
+#define CUST_ACTION_CONFIG_LOG_LEVEL 11
 static struct sensor_fb_cxt *g_sensor_fb_cxt = NULL;
+static log_center_t g_log_center;
 
 /*fb_field :maxlen 19*/
 struct sensor_fb_conf g_fb_conf[] = {
@@ -90,6 +106,10 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{ACCEL_DATA_BLOCK_ID, "device_acc_data_block", SENSOR_DEBUG_DEVICE_TYPE},
 	{ACCEL_SUB_DATA_BLOCK_ID, "device_sub_acc_data_block", SENSOR_DEBUG_DEVICE_TYPE},
 	{ACCEL_DATA_FULL_RANGE_ID, "device_acc_data_full_range", SENSOR_DEBUG_DEVICE_TYPE},
+	{ACCEL_SW_RESET_ID, "device_acc_sw_reset", SENSOR_DEBUG_DEVICE_TYPE},
+	{ACCEL_NO_DATA_ID, "device_acc_no_data", SENSOR_DEVICE_TYPE},
+	{ANY_MOTION_ENABLE_FAIL_ID, "device_any_motion_enable_fail", SENSOR_DEVICE_TYPE},
+	{ACCEL_CHANGE_FSR_FAIL_ID, "device_acc_change_fsr_fail", SENSOR_DEVICE_TYPE},
 
 	{ACCEL_SUB_INIT_FAIL_ID, "device_acc_sub_init_fail", SENSOR_DEVICE_TYPE},
 	{ACCEL_SUB_I2C_ERR_ID, "device_acc_sub_i2c_err", SENSOR_DEVICE_TYPE},
@@ -100,6 +120,7 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{ACCEL_SUB_ORIGIN_DATA_TO_ZERO_ID, "device_acc_sub_to_zero", SENSOR_DEBUG_DEVICE_TYPE},
 	{ACCEL_SUB_CALI_DATA_ID, "device_acc_sub_cali_data", SENSOR_DEBUG_DEVICE_TYPE},
 	{ACCEL_SUB_DATA_FULL_RANGE_ID, "device_acc_sub_data_full_range", SENSOR_DEBUG_DEVICE_TYPE},
+	{ACCEL_SUB_NO_DATA_ID, "device_acc_sub_no_data", SENSOR_DEVICE_TYPE},
 
 	{GYRO_INIT_FAIL_ID, "device_gyro_init_fail", SENSOR_DEVICE_TYPE},
 	{GYRO_I2C_ERR_ID, "device_gyro_i2c_err", SENSOR_DEVICE_TYPE},
@@ -110,6 +131,11 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{GYRO_ORIGIN_DATA_TO_ZERO_ID, "device_gyro_to_zero", SENSOR_DEBUG_DEVICE_TYPE},
 	{GYRO_CALI_DATA_ID, "device_gyro_cali_data", SENSOR_DEBUG_DEVICE_TYPE},
 	{GYRO_DATA_BLOCK_ID, "device_gyro_data_block", SENSOR_DEBUG_DEVICE_TYPE},
+	{GYRO_OTC_K_ID, "device_gyro_otc_k", SENSOR_DEVICE_TYPE},
+	{GYRO_OTC_B_ID, "device_gyro_otc_b", SENSOR_DEVICE_TYPE},
+	{GYRO_OTC_BIAS_ID, "device_gyro_otc_bias", SENSOR_DEVICE_TYPE},
+	{GYRO_OTC_TEMP_ID, "device_gyro_otc_temp", SENSOR_DEVICE_TYPE},
+	{GYRO_NO_DATA_ID, "device_gyro_no_data", SENSOR_DEVICE_TYPE},
 
 	{GYRO_SUB_INIT_FAIL_ID, "device_gyro_sub_init_fail", SENSOR_DEVICE_TYPE},
 	{GYRO_SUB_I2C_ERR_ID, "device_gyro_sub_i2c_err", SENSOR_DEVICE_TYPE},
@@ -120,6 +146,7 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{GYRO_SUB_ORIGIN_DATA_TO_ZERO_ID, "device_gyro_sub_to_zero", SENSOR_DEBUG_DEVICE_TYPE},
 	{GYRO_SUB_CALI_DATA_ID, "device_gyro_sub_cali_data", SENSOR_DEBUG_DEVICE_TYPE},
 	{GYRO_SUB_DATA_BLOCK_ID, "device_gyro_sub_data_block", SENSOR_DEBUG_DEVICE_TYPE},
+	{GYRO_SUB_NO_DATA_ID, "device_gyro_sub_no_data", SENSOR_DEVICE_TYPE},
 
 	{MAG_INIT_FAIL_ID, "device_mag_init_fail", SENSOR_DEVICE_TYPE},
 	{MAG_I2C_ERR_ID, "device_mag_i2c_err", SENSOR_DEVICE_TYPE},
@@ -131,6 +158,8 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{MAG_CALI_DATA_ID, "device_mag_cali_data", SENSOR_DEBUG_DEVICE_TYPE},
 	{MAG_DATA_BLOCK_ID, "device_mag_data_block_data", SENSOR_DEBUG_DEVICE_TYPE},
 	{MAG_DATA_FULL_RANGE_ID, "device_mag_data_full_range", SENSOR_DEBUG_DEVICE_TYPE},
+	{MAG_NO_DATA_ID, "device_mag_no_data_range", SENSOR_DEVICE_TYPE},
+	{MAG_ENABLE_FAIL_ID, "device_mag_enable_fail_range", SENSOR_DEVICE_TYPE},
 
 
 	{SAR_INIT_FAIL_ID, "device_sar_init_fail", SENSOR_DEVICE_TYPE},
@@ -169,6 +198,18 @@ struct sensor_fb_conf g_fb_conf[] = {
 	{DOUBLE_TAP_PREVENTED_BY_FREEFALL_SLOPE_ID, "device_double_prevented_by_freefall_slope", SENSOR_DEBUG_DEVICE_TYPE},
 
 	{ALAILABLE_SENSOR_LIST_ID, "available_sensor_list", SENSOR_DEBUG_DEVICE_TYPE},
+
+	{PICKUP_COUNT_ID, "device_pickup_cnt", SENSOR_DEVICE_TYPE},
+	{ELEVATOR_COUNT_ID, "device_elevator_cnt", SENSOR_DEVICE_TYPE},
+	{MEASUREMENT_COUNT_ID, "device_measurement_cnt", SENSOR_DEVICE_TYPE},
+	{POCKET_COUNT_ID, "device_pocket_cnt", SENSOR_DEVICE_TYPE},
+	{GESTURE_PROX_COUNT_ID, "device_gesture_prox_cnt", SENSOR_DEVICE_TYPE},
+	{PHONE_PROX_COUNT_ID, "device_phone_prox_cnt", SENSOR_DEVICE_TYPE},
+	{SHAKING_COUNT_ID, "device_shaking_cnt", SENSOR_DEVICE_TYPE},
+	{FP_DISPLAY_COUNT_ID, "device_fp_display_cnt", SENSOR_DEVICE_TYPE},
+	{PHONE_HEAD_COUNT_ID, "device_phone_head_cnt", SENSOR_DEVICE_TYPE},
+	{USND_NEAR_PRECISION_ID, "device_usnd_near_precision", SENSOR_DEVICE_TYPE},
+	{USND_FAR_PRECISION_ID, "device_usnd_far_precision", SENSOR_DEVICE_TYPE},
 
 	{HAL_SENSOR_NOT_FOUND, "device_hal_not_found", SENSOR_DEVICE_TYPE},
 	{HAL_QMI_ERROR, "device_hal_qmi_error", SENSOR_DEVICE_TYPE},
@@ -342,17 +383,162 @@ static ssize_t sensor_list_show(struct device *dev,
 	return snprintf(buf, PAGE_SIZE, "phy = 0x%x, virt = 0x%x\n", sensor_list[0],
 			sensor_list[1]);
 }
+log_center_t *oplus_get_log_center(void)
+{
+	return &g_log_center;
+}
+static int oplus_log_configure_ap(int sensor_type, log_level_t log_level)
+{
+	struct sensor_fb_cxt *sensor_fb_cxt = g_sensor_fb_cxt;
+	sensor_log_module_t *module = &g_log_center.sensors[0];
+	int i = 0;
+	const char *log_level_to_string[] = {
+		"LOG_OFF",
+		"FATAL",
+		"ERROR",
+		"INFO",
+		"DEBUG",
+	};
+	if (sensor_type < SENSOR_TYPE_INVALID || sensor_type >= SENSOR_TYPE_SENSOR_MAX) {
+		pr_err("oplus_log_configure_ap:Invalid sensor sensor_type:%d\n", sensor_type);
+		return -1;
+	}
+	if (log_level >= MAX_LOG_LEVEL || log_level < 0) {
+		pr_err("oplus_log_configure_ap:Invalid log level:%d\n", log_level);
+		return -1;
+	}
+	spin_lock(&sensor_fb_cxt->rw_lock_log);
+	if (sensor_type == SENSOR_TYPE_INVALID) {
+		for (i = SENSOR_TYPE_ACCELEROMETER; i < SENSOR_TYPE_SENSOR_MAX; i++) {
+			module = &g_log_center.sensors[i];
+			module->log_level = log_level;
+		}
+	} else {
+		module = &g_log_center.sensors[sensor_type];
+		module->log_level = log_level;
+	}
+	spin_unlock(&sensor_fb_cxt->rw_lock_log);
+	pr_info("oplus_log_configure_ap:sensor:%d is configured, log level:%s\n", sensor_type, log_level_to_string[log_level]);
+	return 0;
+}
+static int oplus_log_configure_scp(int sensor_type, log_level_t log_level)
+{
+	int ret = 0;
+	struct custom_cmd cust_cmd;
+	struct sensor_fb_cxt *sensor_fb_cxt = g_sensor_fb_cxt;
+	const char *log_level_to_string[] = {
+		"LOG_OFF",
+		"FATAL",
+		"ERROR",
+		"INFO",
+		"DEBUG",
+	};
+	if (sensor_type < SENSOR_TYPE_INVALID || sensor_type >= SENSOR_TYPE_SENSOR_MAX) {
+		pr_err("oplus_log_configure_scp:Invalid sensor type:%d\n", sensor_type);
+		return -1;
+	}
+	if (log_level >= MAX_LOG_LEVEL || log_level < 0) {
+		pr_err("oplus_log_configure_scp:Invalid log level:%d\n", log_level);
+		return -1;
+	}
+	memset(&cust_cmd, 0, sizeof(cust_cmd));
+	cust_cmd.command = CUST_ACTION_CONFIG_LOG_LEVEL;
+	cust_cmd.rx_len = 0;
+	cust_cmd.tx_len = sizeof(cust_cmd.data[0]) * 2;
+	cust_cmd.data[0] = sensor_type;
+	cust_cmd.data[1] = log_level;
+	if(sensor_fb_cxt->client == NULL) {
+		pr_err("oplus_log_configure_scp:client is null\n");
+		return -1;
+	}
+	ret = hf_client_custom_cmd(sensor_fb_cxt->client, SENSOR_TYPE_SENSOR_MONITOR, &cust_cmd);
+	if (ret < 0) {
+		pr_err("hf_client_custom_cmd sensor monitor fail\n");
+		return -1;
+	}
+	pr_info("oplus_log_configure_scp:sensor:%d is configured, log level:%s\n", sensor_type, log_level_to_string[log_level]);
+	return 0;
+}
+static int oplus_log_init_all(void)
+{
+	int i = 0;
+	struct sensor_fb_cxt *sensor_fb_cxt = g_sensor_fb_cxt;
+	sensor_log_module_t *module = &g_log_center.sensors[0];
+	spin_lock(&sensor_fb_cxt->rw_lock_log);
+	for (i = SENSOR_TYPE_ACCELEROMETER; i < SENSOR_TYPE_SENSOR_MAX; i++) {
+		module = &g_log_center.sensors[i];
+		module->log_level = INFO;
+	}
+	spin_unlock(&sensor_fb_cxt->rw_lock_log);
+	return 0;
+}
+
+static int oplus_sensor_log_center_init(void)
+{
+	memset(&g_log_center, 0, sizeof(g_log_center));
+	oplus_log_init_all();
+	return 0;
+}
+
+static ssize_t log_config_show(struct device *dev,
+                               struct device_attribute *attr,
+                               char *buf)
+{
+	int i, len = 0;
+	sensor_log_module_t *module = &g_log_center.sensors[0];
+	const char *log_level_to_string[] = {
+		"LOG_OFF",
+		"FATAL",
+		"ERROR",
+		"INFO",
+		"DEBUG",
+	};
+	len += snprintf(buf + len, PAGE_SIZE - len, "kernel Sensor Configurations:\n");
+	for (i = SENSOR_TYPE_ACCELEROMETER; i < SENSOR_TYPE_SENSOR_MAX; i++) {
+		module = &g_log_center.sensors[i];
+		len += snprintf(buf + len, PAGE_SIZE - len, "Sensor %d: Level %s\n", i, log_level_to_string[module->log_level]);
+	}
+	buf[PAGE_SIZE - 1] = '\0';
+	return len;
+}
+static ssize_t log_config_store(struct device *dev,
+                                struct device_attribute *attr,
+                                const char *buf, size_t count)
+{
+	int sensor_type;
+	log_level_t log_level;
+	int ret;
+
+	if (sscanf(buf, "%d %d", &sensor_type, &log_level) != 2) {
+        pr_err("log_config_store:Invalid input\n");
+        return -1;
+	}
+	pr_info("log_config_store:sensor_type:%d, log_level:%d\n", sensor_type, log_level);
+	ret = oplus_log_configure_scp(sensor_type, log_level);
+	if (ret < 0) {
+		pr_err("log_config_store:failed to configure scp log level\n");
+		return -1;
+	}
+	ret = oplus_log_configure_ap(sensor_type, log_level);
+	if (ret < 0) {
+		pr_err("log_config_store:failed to configure ap log level\n");
+		return -1;
+	}
+	return count;
+}
 
 DEVICE_ATTR(adsp_notify, 0644, adsp_notify_show, adsp_notify_store);
 DEVICE_ATTR(hal_info, 0644, NULL, hal_info_store);
 DEVICE_ATTR(test_id, 0644, NULL, test_id_store);
 DEVICE_ATTR(sensor_list, 0644, sensor_list_show, NULL);
+DEVICE_ATTR(log_config, 0644, log_config_show, log_config_store);
 
 static struct attribute *sensor_feedback_attributes[] = {
 	&dev_attr_adsp_notify.attr,
 	&dev_attr_hal_info.attr,
 	&dev_attr_test_id.attr,
 	&dev_attr_sensor_list.attr,
+	&dev_attr_log_config.attr,
 	NULL
 };
 
@@ -443,6 +629,13 @@ static int parse_shr_info(struct sensor_fb_cxt *sensor_fb_cxt)
 		pr_info("payload =%s\n", payload);
 #if defined(CONFIG_OPLUS_FEATURE_FEEDBACK) || defined(CONFIG_OPLUS_FEATURE_FEEDBACK_MODULE)
 		oplus_kevent_fb(FB_SENSOR, g_fb_conf[index].fb_event_id, payload);
+#endif
+#if IS_ENABLED(CONFIG_OPLUS_FEATURE_TRACE_SENSOR)
+		if (enable_report) {
+			oplus_trace_sensor_fault_report(g_fb_conf[index].event_id,
+					g_fb_conf[index].fb_event_id, g_fb_conf[index].fb_field,
+					sensor_fb_cxt->fb_smem.event[count].count);
+		}
 #endif
 	}
 
@@ -659,10 +852,11 @@ static int sensor_feedback_probe(struct platform_device *pdev)
 	sensor_fb_cxt->sensor_fb_dev = pdev;
 	g_sensor_fb_cxt = sensor_fb_cxt;
 	spin_lock_init(&sensor_fb_cxt->rw_lock);
+	spin_lock_init(&sensor_fb_cxt->rw_lock_log);
 	init_waitqueue_head(&sensor_fb_cxt->wq);
 	set_bit(THREAD_SLEEP, (unsigned long *)&sensor_fb_cxt->wakeup_flag);
 	platform_set_drvdata(pdev, sensor_fb_cxt);
-
+	oplus_sensor_log_center_init();
 	err = create_sensor_node(sensor_fb_cxt);
 
 	if (err != 0) {
@@ -698,15 +892,21 @@ alloc_sensor_fb_failed:
 	return err;
 }
 
-
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0))
+static void sensor_feedback_remove(struct platform_device *pdev)
+#else /* KERNEL_VERSION(6, 1, 0) */
 static int sensor_feedback_remove(struct platform_device *pdev)
+#endif /* KERNEL_VERSION(6, 1, 0) */
 {
 	struct sensor_fb_cxt *sensor_fb_cxt = g_sensor_fb_cxt;
 	sysfs_remove_group(&sensor_fb_cxt->sensor_fb_dev->dev.kobj,
 		&sensor_feedback_attribute_group);
 	kfree(sensor_fb_cxt);
 	g_sensor_fb_cxt = NULL;
+
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0))
 	return 0;
+#endif /* KERNEL_VERSION(6, 1, 0) */
 }
 
 static const struct of_device_id of_drv_match[] = {

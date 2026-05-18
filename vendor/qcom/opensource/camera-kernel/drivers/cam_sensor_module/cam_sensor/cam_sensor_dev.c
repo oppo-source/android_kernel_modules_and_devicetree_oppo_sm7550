@@ -16,6 +16,9 @@
 #include "cam_res_mgr_api.h"
 #include <linux/proc_fs.h>
 #include <linux/pid.h>
+#include "cam_compat.h"
+
+static bool gProbe_done;
 static signed int xvs_aon = 0;
 #endif
 
@@ -687,6 +690,10 @@ static int32_t cam_sensor_driver_platform_probe(
 	if (rc)
 		CAM_ERR(CAM_SENSOR, "failed to add component rc: %d", rc);
 
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	gProbe_done = true;
+#endif
+
 	return rc;
 }
 
@@ -744,6 +751,11 @@ int cam_sensor_driver_init(void)
 	struct device_node                      *dev;
 	int num_entries = 0;
 
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	void *drv_ptr = NULL;
+	gProbe_done = false;
+#endif
+
 	rc = platform_driver_register(&cam_sensor_platform_driver);
 	if (rc < 0) {
 		CAM_ERR(CAM_SENSOR, "platform_driver_register Failed: rc = %d", rc);
@@ -790,6 +802,14 @@ i3c_register_err:
 	i2c_del_driver(&cam_sensor_i2c_driver);
 i2c_register_err:
 	platform_driver_unregister(&cam_sensor_platform_driver);
+
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	if (gProbe_done == false) {
+		CAM_ERR(CAM_SENSOR, "%s deferred probe", cam_sensor_platform_driver.driver.name);
+		drv_ptr = (void*)&(cam_sensor_platform_driver.driver);
+		dev_defer_supplier_debug(drv_ptr);
+	}
+#endif
 
 	return rc;
 }

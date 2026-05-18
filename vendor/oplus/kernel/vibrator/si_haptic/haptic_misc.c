@@ -137,7 +137,8 @@ static int memo_file_mmap(struct file *filp, struct vm_area_struct *vma)
 	int ret = -1;
 #if LINUX_VERSION_CODE > KERNEL_VERSION(4, 7, 0)
 	/* only accept PROT_READ, PROT_WRITE and MAP_SHARED from the API of mmap */
-	vm_flags_t vm_flags = calc_vm_prot_bits(PROT_READ|PROT_WRITE, 0);
+	vm_flags_t vm_flags = calc_vm_prot_bits(PROT_READ|PROT_WRITE, 0) |
+		calc_vm_flag_bits(MAP_SHARED);
 	vm_flags |= current->mm->def_flags | VM_MAYREAD | VM_MAYWRITE |
 		VM_MAYEXEC | VM_SHARED | VM_MAYSHARE;
 	if (vma && (pgprot_val(vma->vm_page_prot) !=
@@ -241,8 +242,7 @@ static long memo_file_unlocked_ioctl(struct file *file,
 		hp_info("%s:gain mode enter\n", __func__);
 		if (arg > SIH_HAPTIC_GAIN_LIMIT)
 			arg = SIH_HAPTIC_GAIN_LIMIT;
-		if (sih_haptic->stream_para.stream_mode)
-			sih_haptic->hp_func->set_gain(sih_haptic, arg);
+		sih_haptic->hp_func->set_gain(sih_haptic, arg);
 		break;
 	case IOCTL_STREAM_MODE:
 		hp_info("%s:stream mode enter\n", __func__);

@@ -561,3 +561,28 @@ int cam_get_subpart_info(uint32_t *part_info, int *num_cam)
 	return 0;
 }
 #endif
+
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+// check kernel_platform/msm-kernel/drivers/base/core.c
+// device_links_check_suppliers & fwnode_links_check_suppliers
+void dev_defer_supplier_debug(void *drv_ptr)
+{
+	struct device *match_dev = NULL;
+	match_dev = bus_find_device(&platform_bus_type, NULL, drv_ptr, &camera_platform_compare_dev);
+	if (match_dev) {
+		struct device_link *link;
+		list_for_each_entry(link, &match_dev->links.suppliers, c_node) {
+			if (!(link->flags & DL_FLAG_MANAGED))
+				continue;
+
+			if (link->status != DL_STATE_AVAILABLE &&
+					!(link->flags & DL_FLAG_SYNC_STATE_ONLY)) {
+				dev_err(match_dev, "probe deferral - supplier %s not ready\n",
+						dev_name(link->supplier));
+			}
+		}
+	}
+	put_device(match_dev);
+}
+
+#endif

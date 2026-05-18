@@ -556,7 +556,11 @@ static int oplus_haptic_feedback_probe(struct platform_device *pdev)
 	if (major < 0) {
 		return major;
 	}
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0))
+	cls = class_create("haptic_fb_class");
+#else
 	cls = class_create(THIS_MODULE, "haptic_fb_class");
+#endif
 	if (cls == NULL) {
 		ret = -1;
 		goto class_creat_err;

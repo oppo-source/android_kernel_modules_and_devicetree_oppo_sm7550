@@ -54,6 +54,7 @@
 };
 
 &pcie0 {
+	/delete-property/ iommu-map;
 	status = "okay";
 };
 

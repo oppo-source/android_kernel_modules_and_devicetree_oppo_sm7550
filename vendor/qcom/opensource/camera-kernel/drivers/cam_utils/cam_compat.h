@@ -77,4 +77,8 @@ long cam_dma_buf_set_name(struct dma_buf *dmabuf, const char *name);
 
 int cam_get_subpart_info(uint32_t *part_info, int *num_cam);
 
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+void dev_defer_supplier_debug(void *drv_ptr);
+#endif
+
 #endif /* _CAM_COMPAT_H_ */

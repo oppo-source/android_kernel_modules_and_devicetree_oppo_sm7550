@@ -658,6 +658,7 @@ struct sde_connector {
 	bool bl_nits_dirty;
 	bool dimming_scale_dirty;
 	bool osc_need_update;
+	atomic_t bl_need_update;
 #endif /* OPLUS_FEATURE_DISPLAY */
 	bool misr_event_notify_enabled;
 	struct sde_misr_sign previous_misr_sign;

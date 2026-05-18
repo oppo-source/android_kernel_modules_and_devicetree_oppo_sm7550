@@ -114,7 +114,7 @@ config TOUCHPANEL_ST
 	help
 	Say Y to enable driver for Touchpanel using st IC
 	Say M to enable driver for Touchpanel using st IC as module.
-	
+
 config TOUCHPANEL_CHIPONE
 	tristate "TP st IC enable or not for OPLUS"
 	help

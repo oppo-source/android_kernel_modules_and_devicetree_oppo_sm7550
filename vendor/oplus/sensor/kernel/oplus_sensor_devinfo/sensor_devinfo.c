@@ -55,12 +55,51 @@ __attribute__((weak)) int unregister_lcdinfo_notifier() {
 	return -1;
 }
 
-enum {
+enum panel_id {
 	SAMSUNG = 1,
 	BOE,
 	TIANMA,
 	NT36672C,
-	HX83112F
+	HX83112F,
+	P_3,
+	P_B,
+	PANEL_NUM
+};
+
+struct panel_node {
+        enum panel_id id;
+        char *lcm_name;
+};
+
+static struct panel_node g_panel_node[PANEL_NUM] = {
+	{
+		.id = SAMSUNG,
+		.lcm_name = "samsung",
+	},
+	{
+		.id = BOE,
+		.lcm_name = "boe",
+	},
+	{
+		.id = TIANMA,
+		.lcm_name = "tianma",
+	},
+	{
+		.id = NT36672C,
+		.lcm_name = "nt36672c",
+	},
+	{
+		.id = HX83112F,
+		.lcm_name = "hx83112f",
+	},
+	{
+		.id = P_3,
+		.lcm_name = "p_3",
+	},
+	{
+		.id = P_B,
+		.lcm_name = "p_B",
+	}
 };
 
 #define DEV_TAG                     "[sensor_devinfo] "
@@ -122,6 +161,7 @@ enum {
 #endif
 
 #define SOURCE_NUM 6
+#define MAX_SIZE 64
 
 struct delayed_work parameter_work;
 struct delayed_work utc_work;
@@ -1333,6 +1373,84 @@ exit:
 	return rc;
 }
 
+static struct panel_node * find_panel(enum panel_id id)
+{
+	int index = 0;
+	for (index = 0; index < PANEL_NUM; ++index) {
+		if (g_panel_node[index].id == id) {
+			return &g_panel_node[index];
+		}
+	}
+	return NULL;
+}
+
+static void choose_special_gold_cct_value(int support_panel)
+{
+	uint32_t gold_cct_r = 0;
+	uint32_t gold_cct_g = 0;
+	uint32_t gold_cct_b = 0;
+	uint32_t gold_cct_c = 0;
+	uint32_t gold_cct_w = 0;
+	uint32_t gold_cct_f = 0;
+	int offset = 0;
+	int len = 0;
+	void *fdt = initial_boot_params;
+	char als_panel[MAX_SIZE] = {0};
+	struct panel_node *p_node = NULL;
+	const struct fdt_property *front_cct_feature = NULL;
+
+	p_node = find_panel(support_panel);
+	if (p_node == NULL) {
+		DEVINFO_LOG("find panel fail\n");
+		return;
+	}
+
+	snprintf(als_panel, MAX_SIZE, "/odm/als_panel_%s_1", p_node->lcm_name);
+	DEVINFO_LOG("%s\n", als_panel);
+	/*get 3000k gold ch*/
+	offset = fdt_path_offset(fdt, als_panel);
+	front_cct_feature = fdt_get_property(fdt, offset, "gold_cct_3k", &len);
+	if (front_cct_feature == NULL) {
+		DEVINFO_LOG("gold_cct_3k fail\n");
+		return;
+	} else {
+		gold_cct_r = fdt32_to_cpu(*((uint32_t *)front_cct_feature->data));
+		gold_cct_g = fdt32_to_cpu(*((uint32_t *)front_cct_feature->data + 1));
+		gold_cct_b = fdt32_to_cpu(*((uint32_t *)front_cct_feature->data + 2));
+		gold_cct_c = fdt32_to_cpu(*((uint32_t *)front_cct_feature->data + 3));
+		gold_cct_w = fdt32_to_cpu(*((uint32_t *)front_cct_feature->data + 4));
+		gold_cct_f = fdt32_to_cpu(*((uint32_t *)front_cct_feature->data + 5));
+		DEVINFO_LOG("gold_cct_3k [%u, %u, %u, %u, %u, %u]",
+			gold_cct_r, gold_cct_g, gold_cct_b,
+			gold_cct_c, gold_cct_w, gold_cct_f);
+
+		sprintf(gold_cct_3k, "%u %u %u %u %u %u",
+			gold_cct_r, gold_cct_g, gold_cct_b,
+			gold_cct_c, gold_cct_w, gold_cct_f);
+	}
+
+	/*get 6000k gold ch*/
+	front_cct_feature = fdt_get_property(fdt, offset, "gold_cct_6k", &len);
+	if (front_cct_feature == NULL) {
+		DEVINFO_LOG("gold_cct_6k fail\n");
+		return;
+	} else {
+		gold_cct_r = fdt32_to_cpu(*((uint32_t *)front_cct_feature->data));
+		gold_cct_g = fdt32_to_cpu(*((uint32_t *)front_cct_feature->data + 1));
+		gold_cct_b = fdt32_to_cpu(*((uint32_t *)front_cct_feature->data + 2));
+		gold_cct_c = fdt32_to_cpu(*((uint32_t *)front_cct_feature->data + 3));
+		gold_cct_w = fdt32_to_cpu(*((uint32_t *)front_cct_feature->data + 4));
+		gold_cct_f = fdt32_to_cpu(*((uint32_t *)front_cct_feature->data + 5));
+		DEVINFO_LOG("gold_cct_3k [%u, %u, %u, %u, %u, %u]",
+			gold_cct_r, gold_cct_g, gold_cct_b,
+			gold_cct_c, gold_cct_w, gold_cct_f);
+
+		sprintf(gold_cct_6k, "%u %u %u %u %u %u",
+			gold_cct_r, gold_cct_g, gold_cct_b,
+			gold_cct_c, gold_cct_w, gold_cct_f);
+	}
+}
+
 static void get_front_cct_feature(void)
 {
 	const struct fdt_property *front_cct_feature = NULL;
@@ -1360,7 +1478,10 @@ static void get_front_cct_feature(void)
 	}
 	DEVINFO_LOG("support_panel = %d", support_panel);
 
-	if (support_panel == 0) {
+	if (support_panel > 0) {
+		DEVINFO_LOG("choose special gold cct");
+		choose_special_gold_cct_value(support_panel);
+	} else {
 		/*get 3000k gold ch*/
 		front_cct_feature = oplus_get_dts_feature(front_cct, "/odm/light", "gold_cct_3k");
 		if (front_cct_feature == NULL) {

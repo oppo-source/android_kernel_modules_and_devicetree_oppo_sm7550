@@ -461,6 +461,7 @@
 	qcom,smart_chg_bcc_support;
 	//for smart charge end
 	qcom,smart_chg_soh_support;
+	oplus_spec,dec-vol-fv-mv = <40>;
 	oplus,quick_mode_gain_support;
 	qcom,vooc_show_ui_soc_decimal;
 	qcom,ui_soc_decimal_speedmin = <20>;//2A

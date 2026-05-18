@@ -24,9 +24,9 @@
 #define SMEM_SENSOR 130
 
 #define REG_NUM 10
-#define PARAMETER_NUM 25
-#define FEATURE_NUM 11
-#define SOURCE_NUM 2
+#define PARAMETER_NUM 33
+#define FEATURE_NUM 13
+#define SOURCE_NUM 3
 #define PANEL_SOURCE_NUM 2
 #define ALGO_PARAMETER_NUM 15
 #define ALGO_FEATURE_NUM  5
@@ -66,6 +66,7 @@ enum sensor_algo_id {
     OPLUS_CAMERA_PROTECT,
     OPLUS_MAG_FUSION,
     OPLUS_MEASUREMENT,
+    OPLUS_EXPAND_GPIO,
     SENSOR_ALGO_NUM
 };
 

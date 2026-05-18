@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -6138,6 +6138,8 @@ wlan_hdd_refill_actual_rate(struct station_info *sinfo,
 	preamble = adapter->hdd_stats.class_a_stat.rx_preamble;
 
 	if (preamble == DOT11_A || preamble == DOT11_B) {
+		/* Clear rxrate which may have been set previously */
+		qdf_mem_zero(&sinfo->rxrate, sizeof(sinfo->rxrate));
 		sinfo->rxrate.legacy = adapter->hdd_stats.class_a_stat.rx_rate;
 		hdd_debug("Reporting legacy rate %d", sinfo->rxrate.legacy);
 		return;
@@ -6510,6 +6512,7 @@ static int wlan_hdd_get_sta_stats(struct wiphy *wiphy,
 	ucfg_dp_get_net_dev_stats(vdev, &stats);
 	sinfo->tx_bytes = stats.tx_bytes;
 	sinfo->rx_bytes = stats.rx_bytes;
+	sinfo->tx_packets = stats.tx_packets;
 	sinfo->rx_packets = stats.rx_packets;
 
 	hdd_objmgr_put_vdev_by_user(vdev, WLAN_OSIF_STATS_ID);

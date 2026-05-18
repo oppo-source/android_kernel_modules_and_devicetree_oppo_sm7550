@@ -16,6 +16,7 @@ dtbo-y += oplus/wukong-21131-display-kalama-overlay.dtbo
 dtbo-y += oplus/xueying-22003-display-kalama-overlay.dtbo
 dtbo-y += oplus/benz-23061-display-crow-overlay.dtbo
 dtbo-y += oplus/jeep-24061-display-crow-overlay.dtbo
+dtbo-y += oplus/BaiKaiH-24034-display-crow-overlay.dtbo
 #OPLUS_DTS_OVERLAY end
 else
 dtbo-$(CONFIG_ARCH_KALAMA) += display/trustedvm-kalama-sde-display-mtp-overlay.dtbo \

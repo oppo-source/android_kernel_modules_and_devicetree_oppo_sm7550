@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Copyright (c) 2021-2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
  */
 
@@ -71,7 +71,8 @@
 
 static struct dsi_display *primary_display;
 static struct dsi_display *secondary_display;
-
+extern bool g_oplus_send_fps_code;
+extern int __oplus_vid_sync_backlight_thread_ctl(bool enable);
 extern int oplus_display_panel_get_id2(void);
 extern int lcd_closebl_flag;
 #endif /* OPLUS_FEATURE_DISPLAY */
@@ -937,6 +938,13 @@ static int dsi_display_read_status(struct dsi_display_ctrl *ctrl,
 
 	for (i = 0; i < count; ++i) {
 #ifdef OPLUS_FEATURE_DISPLAY
+		struct sde_connector *sde_conn;
+		sde_conn = to_sde_connector(display->drm_conn);
+		if (g_oplus_send_fps_code || atomic_read(&sde_conn->bl_need_update)) {
+			rc = EBUSY;
+			break;
+		}
+
 		oplus_panel_esd_set_page(panel, i);
 #endif /* OPLUS_FEATURE_DISPLAY */
 
@@ -1024,6 +1032,17 @@ static int dsi_display_validate_status(struct dsi_display_ctrl *ctrl,
 		 * check for validity of the data read back.
 		 */
 #ifdef OPLUS_FEATURE_DISPLAY
+		struct sde_connector *sde_conn;
+		if (!display) {
+			DSI_ERR("Invalid display\n");
+			return false;
+		}
+		sde_conn = to_sde_connector(display->drm_conn);
+		if (g_oplus_send_fps_code || atomic_read(&sde_conn->bl_need_update)) {
+			DSI_INFO("Set other dsi cmd, skip esd check!\n");
+			return true;
+		}
+
 		rc = oplus_panel_validate_reg_read(display->panel);
 #else /* OPLUS_FEATURE_DISPLAY */
 		rc = dsi_display_validate_reg_read(display->panel);
@@ -7573,25 +7592,25 @@ int dsi_display_get_modes_helper(struct dsi_display *display,
 
 		memset(&display_mode, 0, sizeof(display_mode));
 
+		display_mode.priv_info = kzalloc(sizeof(*display_mode.priv_info), GFP_KERNEL);
+		if (!display_mode.priv_info) {
+			rc = -ENOMEM;
+			return rc;
+		}
+
+		/* Setup widebus support */
+		display_mode.priv_info->widebus_support = ctrl->ctrl->hw.widebus_support;
+
 		rc = dsi_panel_get_mode(display->panel, mode_idx,
 						&display_mode,
 						topology_override);
 		if (rc) {
 			DSI_ERR("[%s] failed to get mode idx %d from panel\n",
 				   display->name, mode_idx);
+			kfree(display_mode.priv_info);
+			display_mode.priv_info = NULL;
 			rc = -EINVAL;
 			return rc;
-		}
-
-		/*
-		* Update the host_config.dst_format for compressed RGB101010 pixel format.
-		*/
-		if (display->panel->host_config.dst_format == DSI_PIXEL_FORMAT_RGB101010 &&
-				display_mode.timing.dsc_enabled) {
-			display->panel->host_config.dst_format = DSI_PIXEL_FORMAT_RGB888;
-			DSI_DEBUG("updated dst_format from %d to %d\n",
-					DSI_PIXEL_FORMAT_RGB101010,
-					display->panel->host_config.dst_format);
 		}
 
 #ifdef OPLUS_FEATURE_DISPLAY_ADFR
@@ -7617,9 +7636,18 @@ int dsi_display_get_modes_helper(struct dsi_display *display,
 		else
 			nondsc_modes++;
 
-		/* Setup widebus support */
-		display_mode.priv_info->widebus_support =
-				ctrl->ctrl->hw.widebus_support;
+		/*
+		 * Update the host_config.dst_format for compressed RGB101010 pixel format
+		 * when there is no widebus support.
+		 */
+		if (host->dst_format == DSI_PIXEL_FORMAT_RGB101010 &&
+				display_mode.timing.dsc_enabled &&
+				!display_mode.priv_info->widebus_support) {
+			host->dst_format = DSI_PIXEL_FORMAT_RGB888;
+			DSI_DEBUG("updated dst_format from %d to %d\n",
+					DSI_PIXEL_FORMAT_RGB101010, host->dst_format);
+		}
+
 		num_dfps_rates = ((!dfps_caps.dfps_support ||
 			!support_video_mode) ? 1 : dfps_caps.dfps_list_len);
 
@@ -8336,12 +8364,6 @@ int dsi_display_set_mode(struct dsi_display *display,
 #ifdef OPLUS_FEATURE_DISPLAY
 	oplus_save_last_mode(display);
 #endif /* OPLUS_FEATURE_DISPLAY */
-
-	rc = dsi_display_restore_bit_clk(display, &adj_mode);
-	if (rc) {
-		DSI_ERR("[%s] bit clk rate cannot be restored\n", display->name);
-		goto error;
-	}
 
 	rc = dsi_display_validate_mode_set(display, &adj_mode, flags);
 	if (rc) {
@@ -9281,6 +9303,7 @@ int dsi_display_enable(struct dsi_display *display)
 		DSI_DEBUG("cont splash enabled, display enable not required\n");
 		dsi_display_panel_id_notification(display);
 #ifdef OPLUS_FEATURE_DISPLAY
+		__oplus_vid_sync_backlight_thread_ctl(true);
 		oplus_display_update_current_display();
 		__oplus_set_power_status(OPLUS_DISPLAY_POWER_ON);
 		display->panel->power_mode = SDE_MODE_DPMS_ON;

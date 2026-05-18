@@ -24,6 +24,7 @@ endif
 # Enable EHT rate sysfs entry
 ifeq ($(CONFIG_WLAN_SYSFS), y)
 CONFIG_WLAN_SYSFS_EHT_RATE := y
+CONFIG_WLAN_SYSFS_BITRATES := y
 endif
 
 # Max Sta Vdev Config
@@ -93,5 +94,3 @@ CONFIG_IPA_WDI3_TX_TWO_PIPES := y
 endif # IPA_OFFLOAD
 
 endif # ARCH_SDXPINN
-
-CONFIG_FEATURE_WLAN_CH_AVOID_EXT := y

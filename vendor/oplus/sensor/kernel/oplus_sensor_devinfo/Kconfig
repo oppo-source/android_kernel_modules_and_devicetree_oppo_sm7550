@@ -8,3 +8,8 @@ config OPLUS_SENSOR_FB_MTK
 	help
 	  To compile this driver as a module, set M in kernel build config
 	  module will be called sensor_feedback.
+config OPLUS_SENSOR_DEVINFO_V2
+  tristate "support oplus sensor device information for new kernel"
+  default n
+  help
+    define this config to support oplus sensor devinfo

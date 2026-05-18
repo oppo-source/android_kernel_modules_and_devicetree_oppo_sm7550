@@ -66,6 +66,10 @@
 #define KGSL_DMA_BIT_MASK	DMA_BIT_MASK(32)
 #endif
 
+#ifndef OPLUS_GPU_CONSTRAINT_LOG
+#define OPLUS_GPU_CONSTRAINT_LOG
+#endif
+
 /* List of dmabufs mapped */
 static LIST_HEAD(kgsl_dmabuf_list);
 static DEFINE_SPINLOCK(kgsl_dmabuf_lock);
@@ -336,9 +340,10 @@ static void kgsl_destroy_ion(struct kgsl_memdesc *memdesc)
 	struct kgsl_mem_entry *entry = container_of(memdesc,
 		struct kgsl_mem_entry, memdesc);
 	struct kgsl_dma_buf_meta *metadata = entry->priv_data;
-
+ 
 	if (memdesc->priv & KGSL_MEMDESC_MAPPED)
 		return;
+
 	if (metadata != NULL) {
 		remove_dmabuf_list(metadata);
 		dma_buf_unmap_attachment(metadata->attach, memdesc->sgt, DMA_BIDIRECTIONAL);
@@ -936,6 +941,9 @@ kgsl_context_destroy(struct kref *kref)
 				device->pwrctrl.constraint.type,
 				device->pwrctrl.active_pwrlevel,
 				0);
+			#ifdef OPLUS_GPU_CONSTRAINT_LOG
+				dev_warn(kgsl_driver.devp[0]->dev,"kgsl_constraint_context_destroy ,state=0,constraint.type: %u,active_pwrlevel:%u,context->id:%u",device->pwrctrl.constraint.type,device->pwrctrl.active_pwrlevel,context->id);
+			#endif /* OPLUS_GPU_CONSTRAINT_LOG */
 			device->pwrctrl.constraint.type = KGSL_CONSTRAINT_NONE;
 		}
 
@@ -3885,6 +3893,8 @@ static int kgsl_update_fault_details(struct kgsl_context *context,
 		memcpy(&faults[fault.type], &fault, sizeof(fault));
 	}
 
+	mutex_lock(&context->fault_lock);
+
 	list_for_each_entry(fault_node, &context->faults, node) {
 		u32 fault_type = fault_node->type;
 
@@ -3902,11 +3912,14 @@ static int kgsl_update_fault_details(struct kgsl_context *context,
 			cur_idx[fault_type] * faults[fault_type].size),
 			fault_node->priv, size)) {
 			ret = -EFAULT;
-			goto err;
+			goto release_lock;
 		}
 
 		cur_idx[fault_type] += 1;
 	}
+
+release_lock:
+	mutex_unlock(&context->fault_lock);
 
 err:
 	kfree(faults);
@@ -3921,8 +3934,10 @@ static int kgsl_update_fault_count(struct kgsl_context *context,
 	struct kgsl_fault_node *fault_node;
 	int i, j;
 
+	mutex_lock(&context->fault_lock);
 	list_for_each_entry(fault_node, &context->faults, node)
 		faultcount[fault_node->type]++;
+	mutex_unlock(&context->fault_lock);
 
 	/* KGSL_FAULT_TYPE_NO_FAULT (i.e. 0) is not an actual fault type */
 	for (i = 0, j = 1; i < faultnents && j < KGSL_FAULT_TYPE_MAX; j++) {
@@ -4102,6 +4117,9 @@ gpumem_alloc_vbo_entry(struct kgsl_device_private *dev_priv,
 	struct kgsl_mem_entry *entry;
 	struct kgsl_pagetable *pt;
 	int ret;
+
+	if (!size)
+		return ERR_PTR(-EINVAL);
 
 	/* Disallow specific flags */
 	if (flags & (KGSL_MEMFLAGS_GPUREADONLY | KGSL_CACHEMODE_MASK))

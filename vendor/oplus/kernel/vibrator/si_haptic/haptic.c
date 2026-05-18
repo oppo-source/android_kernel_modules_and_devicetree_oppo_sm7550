@@ -44,6 +44,18 @@
 #include "haptic_wave.h"
 #include <linux/wait.h>
 
+#ifdef CONFIG_HAPTIC_FEEDBACK_MODULE
+#include "../aw8697_haptic/haptic_feedback.h"
+#endif
+
+#ifdef OPLUS_FEATURE_CHG_BASIC
+#include <soc/oplus/system/boot_mode.h>
+#endif
+
+#ifdef CONFIG_OPLUS_CHARGER_MTK
+#include <mt-plat/mtk_boot_common.h>
+#endif
+
 /* add for DX-2 bringup */
 #define FW_ACTION_HOTPLUG 1
 
@@ -160,6 +172,9 @@ static int sih_parse_lra_dts(struct device *dev, sih_haptic_t *sih_haptic,
 	sih_haptic->livetap_support = of_property_read_bool(np, "oplus,livetap_support");
 	hp_info("%s: oplus,livetap_support = %d\n", __func__, sih_haptic->livetap_support);
 
+	sih_haptic->auto_break_mode_support = of_property_read_bool(np, "oplus,auto_break_mode_support");
+	hp_info("oplus,auto_break_mode_support = %d\n", sih_haptic->auto_break_mode_support);
+
 	if (of_property_read_u32(np, "oplus,sih6887_boost_voltage", &max_boost_voltage))
 		SIH_HAPTIC_MAX_VOL = SIH_DRIVER_VBOOST_INIT_VALUE;
 	else
@@ -189,6 +204,50 @@ static int sih_parse_lra_dts(struct device *dev, sih_haptic_t *sih_haptic,
 	return 0;
 }
 
+static int sih_f0_reg_and_value_config(sih_haptic_t *sih_haptic)
+{
+	struct device_node *sih_node = sih_haptic->i2c->dev.of_node;
+	uint8_t f0_addr_regs[20] = {0};
+	uint8_t f0_addr_val[20] = {0};
+	int f0_reg_nums = 0;
+	int f0_val_nums = 0;
+	int ret = -1;
+
+	if (sih_node == NULL) {
+		hp_err("%s:haptic device node acquire failed\n", __func__);
+		return -EINVAL;
+	}
+
+	f0_reg_nums = of_property_count_elems_of_size(sih_node, "oplus,f0_addr_regs", sizeof(uint8_t));
+	hp_info("%s: f0 addr_reg_nums = %d\n", __func__, f0_reg_nums);
+	if (f0_reg_nums <= 0)
+		return -EINVAL;
+	/* read f0 regs addr config from dts*/
+	ret = of_property_read_u8_array(sih_node, "oplus,f0_addr_regs", f0_addr_regs, f0_reg_nums);
+	if (ret != 0) {
+		hp_err("%s: f0 regs nums acquire failed\n", __func__);
+		return -EINVAL;
+	}
+
+	f0_val_nums = of_property_count_elems_of_size(sih_node, "oplus,f0_addr_val", sizeof(uint8_t));
+	hp_info("%s: f0 addr_val_nums = %d\n", __func__, f0_val_nums);
+	if (f0_val_nums <= 0)
+		return -EINVAL;
+	/* read f0 regs val config from dts */
+	ret = of_property_read_u8_array(sih_node, "oplus,f0_addr_val", f0_addr_val, f0_val_nums);
+	if (ret != 0) {
+		hp_err("%s: f0 regs value acquire failed\n", __func__);
+		return -EINVAL;
+	}
+	if (f0_reg_nums != f0_val_nums) {
+		hp_err("%s: f0 regs nums acquire failed\n", __func__);
+		return -EINVAL;
+	}
+
+	sih_haptic->hp_func->set_f0_para_config(sih_haptic, f0_addr_regs, f0_addr_val, f0_reg_nums);
+	return 0;
+}
+
 static int sih_parse_dts(struct device *dev, sih_haptic_t *sih_haptic,
 	struct device_node *np)
 {
@@ -209,6 +268,52 @@ static int sih_parse_dts(struct device *dev, sih_haptic_t *sih_haptic,
 	} else {
 		sih_haptic->chip_attr.reset_gpio = -1;
 		sih_haptic->chip_attr.irq_gpio = -1;
+	}
+
+	return 0;
+}
+
+static int sih_auto_break_config_regs(sih_haptic_t *sih_haptic)
+{
+	struct device_node *sih_node = sih_haptic->i2c->dev.of_node;
+	uint8_t brk_addr_regs[20] = {0};
+	uint8_t brk_addr_val[20] = {0};
+	int addr_reg_nums = 0;
+	int addr_val_nums = 0;
+	int ret = -1;
+	int i = 0;
+
+	if (sih_node == NULL) {
+		hp_err("%s:haptic device node acquire failed\n", __func__);
+		return -EINVAL;
+	}
+
+	addr_reg_nums = of_property_count_elems_of_size(sih_node, "oplus,brk_addr_regs", sizeof(uint8_t));
+	hp_info("%s: brk addr_reg_nums = %d\n", __func__, addr_reg_nums);
+	/* read brk regs addr config from dts*/
+	ret = of_property_read_u8_array(sih_node, "oplus,brk_addr_regs", brk_addr_regs, addr_reg_nums);
+	if (ret != 0) {
+		hp_err("%s: brk regs nums acquire failed\n", __func__);
+		return -1;
+	}
+
+	addr_val_nums = of_property_count_elems_of_size(sih_node, "oplus,brk_addr_val", sizeof(uint8_t));
+	hp_info("%s: brk addr_val_nums = %d\n", __func__, addr_val_nums);
+	/* read brk regs val config from dts */
+	ret = of_property_read_u8_array(sih_node, "oplus,brk_addr_val", brk_addr_val, addr_val_nums);
+	if (ret != 0) {
+		hp_err("%s: brk regs value acquire failed\n", __func__);
+		return -1;
+	}
+	if (addr_reg_nums != addr_val_nums) {
+		hp_err("%s: brk regs nums acquire failed\n", __func__);
+		return -1;
+	}
+
+	for (i = 0; i < addr_reg_nums; i++) {
+		haptic_regmap_write(sih_haptic->regmapp.regmapping, brk_addr_regs[i],
+			SIH_I2C_OPERA_BYTE_ONE, &brk_addr_val[i]);
+		hp_info("%s: brk write reg = %x, val = %x\n", __func__, brk_addr_regs[i], brk_addr_val[i]);
 	}
 
 	return 0;
@@ -413,12 +518,14 @@ static bool sih_irq_rtp_local_file_handle(sih_haptic_t *sih_haptic)
 		buf_len = inject_data_cnt;
 
 	hp_info("%s:buf_len:%d\n", __func__, buf_len);
+	cpu_latency_qos_add_request(&sih_haptic->pm_qos, CPU_LATENCY_QOC_VALUE);
 	if(buf_len > 0) {
 		ret = sih_haptic->hp_func->write_rtp_data(sih_haptic,
 			&sih_haptic->rtp.rtp_cont->data[sih_haptic->rtp.rtp_cnt], buf_len);
 
 		if (ret < 0) {
 			sih_haptic->hp_func->stop(sih_haptic);
+			cpu_latency_qos_remove_request(&sih_haptic->pm_qos);
 			sih_haptic->hp_func->set_rtp_aei(sih_haptic, false);
 			sih_haptic->rtp.rtp_init = false;
 			mutex_unlock(&sih_haptic->rtp.rtp_lock);
@@ -438,11 +545,13 @@ static bool sih_irq_rtp_local_file_handle(sih_haptic_t *sih_haptic)
 		else
 			hp_info("%s:rtp update complete!\n", __func__);
 		sih_haptic->hp_func->set_rtp_aei(sih_haptic, false);
+		cpu_latency_qos_remove_request(&sih_haptic->pm_qos);
 		sih_haptic->rtp.rtp_init = false;
 		sih_chip_state_recovery(sih_haptic);
 		mutex_unlock(&sih_haptic->rtp.rtp_lock);
 		return false;
 	}
+	cpu_latency_qos_remove_request(&sih_haptic->pm_qos);
 	mutex_unlock(&sih_haptic->rtp.rtp_lock);
 
 	return true;
@@ -523,8 +632,8 @@ static void sih_rtp_play_func(sih_haptic_t *sih_haptic, uint8_t mode)
 
 	hp_info("%s:the rtp cont len is %d\n", __func__, rtp_cont->len);
 	sih_haptic->rtp.rtp_cnt = 0;
-	cpu_latency_qos_add_request(&sih_haptic->pm_qos, CPU_LATENCY_QOC_VALUE);
 	mutex_lock(&sih_haptic->rtp.rtp_lock);
+	cpu_latency_qos_add_request(&sih_haptic->pm_qos, CPU_LATENCY_QOC_VALUE);
 	while (1) {
 		if (!sih_haptic->hp_func->get_rtp_fifo_full_state(sih_haptic)) {
 			cont_len = rtp_cont->len;
@@ -560,7 +669,7 @@ static void sih_rtp_play_func(sih_haptic_t *sih_haptic, uint8_t mode)
 			mode == SIH_RTP_NORMAL_PLAY) {
 			break;
 		}
-		if ((sih_haptic->rtp.rtp_cnt == cont_len) &&
+		if ((sih_haptic->rtp.rtp_cnt == cont_len) ||
 			sih_haptic->hp_func->if_chip_is_mode(sih_haptic, SIH_IDLE_MODE)) {
 			if (sih_haptic->rtp.rtp_cnt != cont_len)
 				hp_err("%s:rtp suspend!\n", __func__);
@@ -579,9 +688,8 @@ static void sih_rtp_play_func(sih_haptic_t *sih_haptic, uint8_t mode)
 		sih_haptic->chip_ipara.play_mode == SIH_RTP_MODE) {
 		sih_haptic->hp_func->set_rtp_aei(sih_haptic, true);
 	}
-
-	mutex_unlock(&sih_haptic->rtp.rtp_lock);
 	cpu_latency_qos_remove_request(&sih_haptic->pm_qos);
+	mutex_unlock(&sih_haptic->rtp.rtp_lock);
 }
 
 static void sih_rtp_play(sih_haptic_t *sih_haptic, uint8_t mode)
@@ -634,6 +742,11 @@ static void sih_rtp_local_work(sih_haptic_t *sih_haptic, uint8_t mode)
 
 	sih_haptic->rtp.rtp_cont = vmalloc(rtp_file->size + sizeof(int));
 	if (!sih_haptic->rtp.rtp_cont) {
+#ifdef CONFIG_HAPTIC_FEEDBACK_MODULE
+		(void)oplus_haptic_track_mem_alloc_err(
+				HAPTIC_MEM_ALLOC_TRACK,
+				rtp_file->size + sizeof(int), __func__);
+#endif
 		release_firmware(rtp_file);
 		hp_err("%s:error allocating memory\n", __func__);
 		sih_chip_state_recovery(sih_haptic);
@@ -1408,7 +1521,10 @@ static ssize_t rtp_store(struct device *dev,
 	if (((val >=  RINGTONES_START_INDEX && val <= RINGTONES_END_INDEX)
 		|| (val >=  NEW_RING_START && val <= NEW_RING_END)
 		|| (val >=  OS12_NEW_RING_START && val <= OS12_NEW_RING_END)
-		|| (val >=  OPLUS_RING_START && val <= OPLUS_RING_END)
+		|| (val >=  OPLUS_RING_START && val < OPLUS_RING_END)
+		|| (val >=  OS14_NEW_RING_START && val <= OS14_NEW_RING_END)
+		|| (val >=  ALCLOUDSCAPE_START && val <= ALCLOUDSCAPE_END)
+		|| (val >=  RINGTONE_NOTIF_ALARM_START && val <= RINGTONE_NOTIF_ALARM_END)
 		|| val == RINGTONES_SIMPLE_INDEX
 		|| val == RINGTONES_PURE_INDEX
 		|| val == AUDIO_READY_STATUS)) {
@@ -1440,7 +1556,6 @@ static ssize_t rtp_store(struct device *dev,
 	sih_haptic->rtp.rtp_file_num = val;
 	sih_haptic->hp_func->stop(sih_haptic);
 	sih_haptic->hp_func->set_rtp_aei(sih_haptic, false);
-	sih_haptic->hp_func->clear_interrupt_state(sih_haptic);
 
 	mutex_unlock(&sih_haptic->lock);
 
@@ -1557,7 +1672,7 @@ static ssize_t osc_cali_show(struct device *dev,
 	if (rc < 0)
 		return rc;
 
-	len += snprintf(buf + len, PAGE_SIZE - len, "%ld\n",
+	len += snprintf(buf + len, PAGE_SIZE - len, "%d\n",
 		sih_haptic->osc_para.actual_time);
 	return len;
 }
@@ -2344,7 +2459,20 @@ rtp_is_going_on = sih_haptic->hp_func->if_chip_is_mode(sih_haptic, SIH_RTP_MODE)
 		sih_haptic->hp_func->stop(sih_haptic);
 		sih_haptic->chip_ipara.state = SIH_ACTIVE_MODE;
 		sih_haptic->ram.action_mode = SIH_RAM_LOOP_MODE;
-		sih_haptic->hp_func->set_wav_seq(sih_haptic, 0, AW8697_WAVEFORM_INDEX_SINE_CYCLE);
+#ifdef CONFIG_OPLUS_CHARGER_MTK
+		if (get_boot_mode() == META_BOOT || get_boot_mode() == FACTORY_BOOT ||
+			get_boot_mode() == ADVMETA_BOOT || get_boot_mode() == ATE_FACTORY_BOOT)
+#else
+		if (get_boot_mode()== MSM_BOOT_MODE__FACTORY || get_boot_mode() == MSM_BOOT_MODE__RF ||
+			get_boot_mode() == MSM_BOOT_MODE__WLAN)
+#endif
+		{
+			sih_haptic->hp_func->set_wav_seq(sih_haptic, 0,
+							AW8697_WAVEFORM_INDEX_SINE_CYCLE);
+		} else {
+			sih_haptic->hp_func->set_wav_seq(sih_haptic, 0,
+							AW8697_WAVEFORM_INDEX_SINE_CYCLE);
+		}
 		if (hrtimer_active(&sih_haptic->timer))
 			hrtimer_cancel(&sih_haptic->timer);
 		mutex_unlock(&sih_haptic->lock);
@@ -3187,6 +3315,12 @@ static ssize_t cali_store(struct device *dev,
 			msleep(200);
 		}
 		sih_haptic->hp_func->upload_f0(sih_haptic, SIH_F0_CALI_LRA);
+#ifdef CONFIG_HAPTIC_FEEDBACK_MODULE
+		if (sih_haptic->detect.f0_cali_data == 0)
+			(void)oplus_haptic_track_fre_cail(HAPTIC_F0_CALI_TRACK,
+							sih_haptic->detect.tracking_f0,
+							-ERANGE, "f0 out of range");
+#endif
 		mutex_unlock(&sih_haptic->lock);
 	}
 	return count;
@@ -3748,6 +3882,10 @@ static const char* get_rtp_name(uint32_t id, uint32_t f0) {
 	rtp_name = (char*) vmalloc(len);
 	if (!rtp_name) {
 		hp_err("%s: vmalloc failed.\n", __func__);
+#ifdef CONFIG_HAPTIC_FEEDBACK_MODULE
+		(void)oplus_haptic_track_mem_alloc_err(HAPTIC_MEM_ALLOC_TRACK,
+			len, __func__);
+#endif
 		return NULL;
 	} else {
 		snprintf(rtp_name, len, "%s%s", wave_name, f0_suffix);
@@ -3756,11 +3894,11 @@ static const char* get_rtp_name(uint32_t id, uint32_t f0) {
 }
 #ifdef OPLUS_FEATURE_CHG_BASIC
 //0809 & 08015
-#define OPLUS_162HZ_F0 1630
-#define OPLUS_166HZ_F0 1670
-#define OPLUS_170HZ_F0 1710
-#define OPLUS_174HZ_F0 1750
-#define OPLUS_178HZ_F0 1780
+#define OPLUS_162HZ_F0 1640
+#define OPLUS_166HZ_F0 1680
+#define OPLUS_170HZ_F0 1720
+#define OPLUS_174HZ_F0 1760
+#define OPLUS_178HZ_F0 1800
 
 //1419
 #define OPLUS_197HZ_F0 1980
@@ -3774,16 +3912,16 @@ static uint8_t *custom_0809_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 {
 	switch(sih_haptic->rtp.rtp_file_num) {
 	case SG_INPUT_DOWN_HIGH:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_302_162Hz);
 			return aw_haptic_0809_rtp_302_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_302_166Hz);
 			return aw_haptic_0809_rtp_302_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_302_170Hz);
 			return aw_haptic_0809_rtp_302_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_302_174Hz);
 			return aw_haptic_0809_rtp_302_174Hz;
 		} else {
@@ -3792,16 +3930,16 @@ static uint8_t *custom_0809_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 		}
 		break;
 	case SG_INPUT_UP_HIGH:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_303_162Hz);
 			return aw_haptic_0809_rtp_303_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_303_166Hz);
 			return aw_haptic_0809_rtp_303_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_303_170Hz);
 			return aw_haptic_0809_rtp_303_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_303_174Hz);
 			return aw_haptic_0809_rtp_303_174Hz;
 		} else {
@@ -3810,16 +3948,16 @@ static uint8_t *custom_0809_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 		}
 		break;
 	case SG_INPUT_DOWN_LOW:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_304_162Hz);
 			return aw_haptic_0809_rtp_304_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_304_166Hz);
 			return aw_haptic_0809_rtp_304_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_304_170Hz);
 			return aw_haptic_0809_rtp_304_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_304_174Hz);
 			return aw_haptic_0809_rtp_304_174Hz;
 		} else {
@@ -3828,16 +3966,16 @@ static uint8_t *custom_0809_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 		}
 		break;
 	case SG_INPUT_UP_LOW:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_305_162Hz);
 			return aw_haptic_0809_rtp_305_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_305_166Hz);
 			return aw_haptic_0809_rtp_305_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_305_170Hz);
 			return aw_haptic_0809_rtp_305_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_305_174Hz);
 			return aw_haptic_0809_rtp_305_174Hz;
 		} else {
@@ -3846,16 +3984,16 @@ static uint8_t *custom_0809_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 		}
 		break;
 	case INPUT_LOW:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_110_162Hz);
 			return aw_haptic_0809_rtp_110_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_110_166Hz);
 			return aw_haptic_0809_rtp_110_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_110_170Hz);
 			return aw_haptic_0809_rtp_110_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_110_174Hz);
 			return aw_haptic_0809_rtp_110_174Hz;
 		} else {
@@ -3864,16 +4002,16 @@ static uint8_t *custom_0809_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 		}
 		break;
 	case INPUT_MEDI:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_111_162Hz);
 			return aw_haptic_0809_rtp_111_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_111_166Hz);
 			return aw_haptic_0809_rtp_111_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_111_170Hz);
 			return aw_haptic_0809_rtp_111_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_111_174Hz);
 			return aw_haptic_0809_rtp_111_174Hz;
 		} else {
@@ -3882,16 +4020,16 @@ static uint8_t *custom_0809_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 		}
 		break;
 	case INPUT_HIGH:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_112_162Hz);
 			return aw_haptic_0809_rtp_112_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_112_166Hz);
 			return aw_haptic_0809_rtp_112_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_112_170Hz);
 			return aw_haptic_0809_rtp_112_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0809_rtp_112_174Hz);
 			return aw_haptic_0809_rtp_112_174Hz;
 		} else {
@@ -3911,16 +4049,16 @@ static uint8_t *custom_0815_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 {
 	switch(sih_haptic->rtp.rtp_file_num) {
 	case SG_INPUT_DOWN_HIGH:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_302_162Hz);
 			return aw_haptic_0815_rtp_302_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_302_166Hz);
 			return aw_haptic_0815_rtp_302_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_302_170Hz);
 			return aw_haptic_0815_rtp_302_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_302_174Hz);
 			return aw_haptic_0815_rtp_302_174Hz;
 		} else {
@@ -3929,16 +4067,16 @@ static uint8_t *custom_0815_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 		}
 		break;
 	case SG_INPUT_UP_HIGH:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_303_162Hz);
 			return aw_haptic_0815_rtp_303_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_303_166Hz);
 			return aw_haptic_0815_rtp_303_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_303_170Hz);
 			return aw_haptic_0815_rtp_303_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_303_174Hz);
 			return aw_haptic_0815_rtp_303_174Hz;
 		} else {
@@ -3947,16 +4085,16 @@ static uint8_t *custom_0815_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 		}
 		break;
 	case SG_INPUT_DOWN_LOW:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_304_162Hz);
 			return aw_haptic_0815_rtp_304_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_304_166Hz);
 			return aw_haptic_0815_rtp_304_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_304_170Hz);
 			return aw_haptic_0815_rtp_304_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_304_174Hz);
 			return aw_haptic_0815_rtp_304_174Hz;
 		} else {
@@ -3965,16 +4103,16 @@ static uint8_t *custom_0815_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 		}
 		break;
 	case SG_INPUT_UP_LOW:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_305_162Hz);
 			return aw_haptic_0815_rtp_305_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_305_166Hz);
 			return aw_haptic_0815_rtp_305_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_305_170Hz);
 			return aw_haptic_0815_rtp_305_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_305_174Hz);
 			return aw_haptic_0815_rtp_305_174Hz;
 		} else {
@@ -3983,16 +4121,16 @@ static uint8_t *custom_0815_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 		}
 		break;
 	case INPUT_LOW:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_110_162Hz);
 			return aw_haptic_0815_rtp_110_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_110_166Hz);
 			return aw_haptic_0815_rtp_110_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_110_170Hz);
 			return aw_haptic_0815_rtp_110_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_110_174Hz);
 			return aw_haptic_0815_rtp_110_174Hz;
 		} else {
@@ -4001,16 +4139,16 @@ static uint8_t *custom_0815_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 		}
 		break;
 	case INPUT_MEDI:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_111_162Hz);
 			return aw_haptic_0815_rtp_111_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_111_166Hz);
 			return aw_haptic_0815_rtp_111_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_111_170Hz);
 			return aw_haptic_0815_rtp_111_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_111_174Hz);
 			return aw_haptic_0815_rtp_111_174Hz;
 		} else {
@@ -4019,16 +4157,16 @@ static uint8_t *custom_0815_rtp_key_file(struct sih_haptic *sih_haptic, uint32_t
 		}
 		break;
 	case INPUT_HIGH:
-		if (sih_haptic->detect.tracking_f0 <= OPLUS_162HZ_F0) {
+		if (sih_haptic->detect.tracking_f0 < OPLUS_162HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_112_162Hz);
 			return aw_haptic_0815_rtp_112_162Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_166HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_166HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_112_166Hz);
 			return aw_haptic_0815_rtp_112_166Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_170HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_170HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_112_170Hz);
 			return aw_haptic_0815_rtp_112_170Hz;
-		} else if (sih_haptic->detect.tracking_f0 <= OPLUS_174HZ_F0) {
+		} else if (sih_haptic->detect.tracking_f0 < OPLUS_174HZ_F0) {
 			*data_len = sizeof(aw_haptic_0815_rtp_112_174Hz);
 			return aw_haptic_0815_rtp_112_174Hz;
 		} else {
@@ -4247,6 +4385,10 @@ static void rtp_work_func(struct work_struct *work)
 			hp_err("%s:error allocating memory\n", __func__);
 			sih_chip_state_recovery(sih_haptic);
 			mutex_unlock(&sih_haptic->rtp.rtp_lock);
+#ifdef CONFIG_HAPTIC_FEEDBACK_MODULE
+			(void)oplus_haptic_track_mem_alloc_err(HAPTIC_MEM_ALLOC_TRACK,
+					haptic_rtp_key_data_len + sizeof(int), __func__);
+#endif
 			return;
 		}
 		sih_haptic->rtp.rtp_cont->len = haptic_rtp_key_data_len;
@@ -4275,6 +4417,10 @@ static void rtp_work_func(struct work_struct *work)
 
 		sih_haptic->rtp.rtp_cont = vmalloc(rtp_file->size + sizeof(int));
 		if (!sih_haptic->rtp.rtp_cont) {
+#ifdef CONFIG_HAPTIC_FEEDBACK_MODULE
+			(void)oplus_haptic_track_mem_alloc_err(HAPTIC_MEM_ALLOC_TRACK,
+					rtp_file->size + sizeof(int), __func__);
+#endif
 			release_firmware(rtp_file);
 			hp_err("%s:error allocating memory\n", __func__);
 			sih_chip_state_recovery(sih_haptic);
@@ -4287,15 +4433,12 @@ static void rtp_work_func(struct work_struct *work)
 	}
 
 	mutex_unlock(&sih_haptic->rtp.rtp_lock);
-	hp_info("%s:rtp len is %d\n", __func__, sih_haptic->rtp.rtp_cont->len);
+    //hp_info("%s:rtp len is %d\n", __func__, sih_haptic->rtp.rtp_cont->len);
 
 	mutex_lock(&sih_haptic->lock);
 
 	sih_haptic->rtp.rtp_init = true;
 	sih_haptic->chip_ipara.state = SIH_ACTIVE_MODE;
-	sih_haptic->hp_func->stop(sih_haptic);
-	sih_haptic->hp_func->check_detect_state(sih_haptic, SIH_RTP_MODE);
-	sih_haptic->hp_func->set_rtp_aei(sih_haptic, false);
 	sih_haptic->hp_func->set_play_mode(sih_haptic, SIH_RTP_MODE);
 	sih_haptic->hp_func->play_go(sih_haptic, true);
 	usleep_range(2000, 2500);
@@ -4332,6 +4475,13 @@ static int vibrator_chip_init(sih_haptic_t *sih_haptic)
 	ret = sih_lra_config_load(sih_haptic);
 	if (ret < 0)
 		return ret;
+	if (sih_haptic->auto_break_mode_support) {
+		sih_auto_break_config_regs(sih_haptic);
+		sih_haptic->hp_func->set_brk_state(sih_haptic, SIH_RAM_MODE, true);
+		sih_haptic->hp_func->set_brk_state(sih_haptic, SIH_RTP_MODE, true);
+		hp_info("%s: auto break opened\n", __func__);
+	}
+	sih_f0_reg_and_value_config(sih_haptic);
 	sih_op_clean_status(sih_haptic);
 	hp_info("%s:end\n", __func__);
 	return ret;

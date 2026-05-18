@@ -18,7 +18,7 @@
 	} while (0)
 
 struct pwrkey_monitor_data g_bright_data = {
-	.is_panic = 0,
+	.is_panic = 1,
 	.status = BRIGHT_STATUS_INIT,
 	.blank = THEIA_PANEL_UNBLANK_VALUE,
 	.timeout_ms = BRIGHT_SLOW_TIMEOUT_MS,
@@ -170,6 +170,7 @@ static bool is_need_skip(void)
 
 	if (is_bright_contain_skip_stage())
 		return true;
+
 	if (is_slowkernel_skip())
 		return true;
 

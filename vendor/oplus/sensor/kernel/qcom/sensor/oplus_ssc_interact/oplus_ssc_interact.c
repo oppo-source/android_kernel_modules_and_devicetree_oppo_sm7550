@@ -28,10 +28,6 @@
 #endif
 
 #define FIFO_SIZE 32
-#define MAX_CMDLINE_PARAM_LEN 512
-#define WUKONG_SEC_PANEL_NAME "mdss_dsi_panel_AA545_P_3_A0005_dsc_cmd"
-char ssc_dsi_display_primary[MAX_CMDLINE_PARAM_LEN];
-EXPORT_SYMBOL(ssc_dsi_display_primary);
 
 /*static DECLARE_KFIFO_PTR(test, struct fifo_frame);*/
 
@@ -77,23 +73,68 @@ static void ssc_interactive_set_dc_mode(uint16_t dc_mode)
 	ssc_interactive_set_fifo(LCM_DC_MODE_TYPE, dc_mode);
 }
 
-static void ssc_interactive_set_blank_mode(uint16_t blank_mode)
+static void ssc_interactive_set_pulse_mode(uint16_t pulse_mode)
 {
 	struct ssc_interactive *ssc_cxt = g_ssc_cxt;
-	uint16_t brigtness = 0;
+	spin_lock(&ssc_cxt->rw_lock);
+	if (pulse_mode == ssc_cxt->a_info.pulse_mode) {
+		spin_unlock(&ssc_cxt->rw_lock);
+		return;
+	} else {
+		pr_info("pulse_mode change to %d\n", pulse_mode);
+	}
+	ssc_cxt->a_info.pulse_mode = pulse_mode;
+	spin_unlock(&ssc_cxt->rw_lock);
+
+	ssc_interactive_set_fifo(LCM_PULSE_MODE_TYPE, pulse_mode);
+}
+
+
+static void ssc_interactive_set_blank_mode(enum panel_event_notifier_tag panel_tag, uint16_t blank_mode)
+{
+	uint16_t brightness = 0;
+	struct ssc_interactive *ssc_cxt = g_ssc_cxt;
+
+	if (!ssc_cxt) {
+		pr_err("invalid ssc_cxt\n");
+		return;
+	}
 
 	spin_lock(&ssc_cxt->rw_lock);
-	if (blank_mode == ssc_cxt->a_info.blank_mode) {
-		/*pr_info("dc_mode=%d is the same\n", dc_mode);*/
+	if (((panel_tag == PANEL_EVENT_NOTIFICATION_PRIMARY) && (blank_mode == ssc_cxt->a_info.primary_blank_mode))
+		|| ((panel_tag == PANEL_EVENT_NOTIFICATION_SECONDARY) && (blank_mode == ssc_cxt->a_info.secondary_blank_mode))
+		|| (panel_tag < PANEL_EVENT_NOTIFICATION_PRIMARY)
+		|| (panel_tag > PANEL_EVENT_NOTIFICATION_SECONDARY)) {
+		pr_debug("panel_tag:%d,blank_mode:%u\n", panel_tag, blank_mode);
 		spin_unlock(&ssc_cxt->rw_lock);
 		return;
 	}
-	ssc_cxt->a_info.blank_mode = blank_mode;
-	brigtness = ssc_cxt->last_primary_bri;
+
+	if (panel_tag == PANEL_EVENT_NOTIFICATION_PRIMARY) {
+		ssc_cxt->a_info.primary_blank_mode = blank_mode;
+	} else {
+		ssc_cxt->a_info.secondary_blank_mode = blank_mode;
+	}
+	if (ssc_cxt->a_info.primary_blank_mode == 1 || ssc_cxt->a_info.primary_blank_mode == 3) {
+		brightness = ssc_cxt->last_primary_bri;
+	} else if (ssc_cxt->a_info.secondary_blank_mode == 1 || ssc_cxt->a_info.secondary_blank_mode == 3) {
+		brightness = ssc_cxt->last_second_bri;
+	} else if (panel_tag == PANEL_EVENT_NOTIFICATION_PRIMARY) {
+		brightness = ssc_cxt->last_primary_bri;
+	} else {
+		brightness = ssc_cxt->last_second_bri;
+	}
+	pr_info("panel_tag:%d,blank_mode:%d,primary_blank_mode:%u,secondary_blank_mode:%u,last_primary_bri:%u,last_second_bri:%u,resend brightness:%d\n",
+			(int)panel_tag, (int)blank_mode, ssc_cxt->a_info.primary_blank_mode, ssc_cxt->a_info.secondary_blank_mode,
+				ssc_cxt->last_primary_bri, ssc_cxt->last_second_bri, brightness);
 	spin_unlock(&ssc_cxt->rw_lock);
-	pr_info("set blank_mode=%d, re-send last bri=%d\n", (int)blank_mode, (int)brigtness);
-	ssc_interactive_set_fifo(LCM_BLANK_MODE_TYPE, blank_mode);
-	ssc_interactive_set_fifo(LCM_BRIGHTNESS_TYPE, brigtness);
+
+	if (g_ssc_cxt->is_fold_dev && (PANEL_EVENT_NOTIFICATION_SECONDARY == panel_tag)) {
+		ssc_interactive_set_fifo(LCM_BLANK_MODE_TYPE_SEC, blank_mode);
+	} else {
+		ssc_interactive_set_fifo(LCM_BLANK_MODE_TYPE, blank_mode);
+	}
+	ssc_interactive_set_fifo(LCM_BRIGHTNESS_TYPE, brightness);
 }
 
 static void ssc_interactive_set_pwm_turbo_mode(int on)
@@ -201,24 +242,24 @@ static void ssc_interactive_set_brightness(enum panel_event_notifier_tag panel_t
 				 */
 				break;
 			}
-			if (!strstr(ssc_dsi_display_primary, WUKONG_SEC_PANEL_NAME)) {
-				if ((0 == cnt) && (brigtness <= ssc_cxt->brl_info.pri_brl_thrd[cnt])) {
-					/* brl: 0 ~ pri_brl_thrd[cnt] */
-					brigtness = ssc_cxt->brl_info.pri_brl_thrd[cnt] - 1;
-				} else if (cnt == (ssc_cxt->brl_info.pri_brl_num - 1) && (brigtness > ssc_cxt->brl_info.pri_brl_thrd[cnt])) {
-					/* brl: pri_brl_thrd[max] ~ 2047 */
-					brigtness = ssc_cxt->brl_info.pri_brl_thrd[cnt] + 1;
-				} else if ((brigtness <= ssc_cxt->brl_info.pri_brl_thrd[cnt]) &&
-					(brigtness > ssc_cxt->brl_info.pri_brl_thrd[cnt - 1])) {
-					/* brl: pri_brl_thrd[cnt-1] ~ pri_brl_thrd[cnt] */
-					brigtness = ssc_cxt->brl_info.pri_brl_thrd[cnt] - 1;
-				}
+
+			if ((0 == cnt) && (brigtness <= ssc_cxt->brl_info.pri_brl_thrd[cnt])) {
+				/* brl: 0 ~ pri_brl_thrd[cnt] */
+				brigtness = ssc_cxt->brl_info.pri_brl_thrd[cnt] - 1;
+			} else if (cnt == (ssc_cxt->brl_info.pri_brl_num - 1) && (brigtness > ssc_cxt->brl_info.pri_brl_thrd[cnt])) {
+				/* brl: pri_brl_thrd[max] ~ 2047 */
+				brigtness = ssc_cxt->brl_info.pri_brl_thrd[cnt] + 1;
+			} else if ((brigtness <= ssc_cxt->brl_info.pri_brl_thrd[cnt]) &&
+				(brigtness > ssc_cxt->brl_info.pri_brl_thrd[cnt - 1])) {
+				/* brl: pri_brl_thrd[cnt-1] ~ pri_brl_thrd[cnt] */
+				brigtness = ssc_cxt->brl_info.pri_brl_thrd[cnt] - 1;
 			}
 		}
 	}
 	/* Fold feature for secondary screen brightness level */
 	else if (g_ssc_cxt->is_fold_dev &&
 			PANEL_EVENT_NOTIFICATION_SECONDARY == panel_tag) {
+		ssc_cxt->last_second_bri = brigtness;
 		if (!ssc_cxt->brl_info.secd_brl_num) {
 			pr_err("brl dts info not configured yet or secd_brl_num(%d) is invalid\n",
 				ssc_cxt->brl_info.secd_brl_num);
@@ -563,7 +604,7 @@ static void lcdinfo_callback(enum panel_event_notifier_tag panel_tag,
 		}
 #endif
 		if (g_ssc_cxt->report_blank_mode) {
-			ssc_interactive_set_blank_mode(SCREEN_ON);
+			ssc_interactive_set_blank_mode(panel_tag, SCREEN_ON);
 		}
 		break;
 	case DRM_PANEL_EVENT_BLANK:
@@ -573,9 +614,26 @@ static void lcdinfo_callback(enum panel_event_notifier_tag panel_tag,
 		}
 #endif
 		if (g_ssc_cxt->report_blank_mode) {
-			ssc_interactive_set_blank_mode(SCREEN_OFF);
+			ssc_interactive_set_blank_mode(panel_tag, SCREEN_OFF);
 		}
 		break;
+	case DRM_PANEL_EVENT_BLANK_LP:
+#if IS_ENABLED(CONFIG_OPLUS_SENSOR_FB_QC)
+		if (g_ssc_cxt->sup_power_fb) {
+			ssc_fb_set_screen_status(SCREEN_LP);
+		}
+#endif
+		if (g_ssc_cxt->report_blank_mode) {
+			ssc_interactive_set_blank_mode(panel_tag, SCREEN_LP);
+		}
+		break;
+
+	case DRM_PANEL_EVENT_PULSE_MODE:
+		if (g_ssc_cxt->need_lb_algo) {
+			ssc_interactive_set_pulse_mode(notification->notif_data.data);
+		}
+		break;
+
 	default:
 		break;
 	}
@@ -720,7 +778,6 @@ static void parse_br_level_info_dts(struct ssc_interactive *ssc_cxt,
 	uint32_t value = 0;
 	uint32_t brl_num = 0;
 
-	pr_info("[SSC] dsi_display_primary panel nema = %s \n", ssc_dsi_display_primary);
 	if (0 == strncmp(ch_node->name, "primary_lb_brl_info", 19)) {
 		rc = of_property_read_u32(ch_node, "brl_thrd_num", &value);
 		if (!rc) {
@@ -928,7 +985,7 @@ static int __init ssc_interactive_init(void)
 		ssc_cxt->notify_work_regiseted = false;
 		g_ssc_cxt->notify_work_regiseted_second = false;
 		INIT_DELAYED_WORK(&ssc_cxt->regiseter_lcd_notify_work, ssc_regiseter_lcd_notify_work);
-		schedule_delayed_work(&ssc_cxt->regiseter_lcd_notify_work, msecs_to_jiffies(5000));
+		schedule_delayed_work(&ssc_cxt->regiseter_lcd_notify_work, msecs_to_jiffies(2500));
 #else
 		ssc_cxt->nb.notifier_call = lcdinfo_callback;
 		register_lcdinfo_notifier(&ssc_cxt->nb);
@@ -978,12 +1035,7 @@ static void __exit ssc_interactive_exit(void)
 	g_ssc_cxt = NULL;
 }
 
-module_param_string(dsi_display0, ssc_dsi_display_primary, MAX_CMDLINE_PARAM_LEN, 0600);
-MODULE_PARM_DESC(dsi_display0,
-	"ssc_interact.dsi_display0=<display node> for primary dsi display node name");
-
 module_init(ssc_interactive_init);
 module_exit(ssc_interactive_exit);
-
 MODULE_LICENSE("GPL v2");
 MODULE_AUTHOR("JiangHua.Tang");

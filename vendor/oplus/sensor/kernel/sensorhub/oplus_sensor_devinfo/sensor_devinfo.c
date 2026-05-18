@@ -36,8 +36,13 @@
 #define UINT2Ptr(n)	 (uint32_t *)(n)
 #define Ptr2UINT32(p)   (*((uint32_t*)p))
 
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0))
+extern int register_lcdinfo_notifier(struct notifier_block *nb);
+extern int unregister_lcdinfo_notifier(struct notifier_block *nb);
+#else /* KERNEL_VERSION(6, 1, 0) */
 int register_lcdinfo_notifier(struct notifier_block *nb);
 int unregister_lcdinfo_notifier(struct notifier_block *nb);
+#endif /* KERNEL_VERSION(6, 1, 0) */
 
 struct proc_node {
 	char *node_name;
@@ -97,25 +102,17 @@ static struct panel_node g_panel_node[PANEL_NUM] = {
 		.lcm_name = "P_B",
 	},
 	{
+		.id = P_7_2,
+		.lcm_name = "P_7_2",
+	},
+	{
 		.id = P_7,
 		.lcm_name = "P_7",
 	},
 	/* add from here */
 	{
-		.id = TD4160,
-		.lcm_name = "td4160",
-	},
-	{
 		.id = TD4377,
 		.lcm_name = "td4377",
-	},
-	{
-		.id = TXD_ILI9883C,
-		.lcm_name = "txd_ili9883c",
-	},
-	{
-		.id = DS_ILI9883C,
-		.lcm_name = "ds_ili9883c",
 	},
 	{
 		.id = ILI9883C,
@@ -130,20 +127,16 @@ static struct panel_node g_panel_node[PANEL_NUM] = {
 		.lcm_name = "ili7807s",
 	},
 	{
-		.id = DJN,
-		.lcm_name = "djn",
+		.id = DH_SOFT_LIGHT,
+		.lcm_name = "dh_soft_light",
 	},
 	{
-		.id = CSOT_TD4376B,
-		.lcm_name = "csot_td4376b",
+		.id = NT36532W,
+		.lcm_name = "nt36532w",
 	},
 	{
-		.id = P_D,
-		.lcm_name = "P_D",
-	},
-	{
-		.id = P_4,
-		.lcm_name = "P_4",
+		.id = HX,
+		.lcm_name = "hx",
 	},
 	{
 		.id = PANEL_NUM,
@@ -182,6 +175,7 @@ enum {
 	CCT_GAIN_CALI,
 	MULTI_OFFSET_LEVEL,
 	MULTI_OFFSET_COEF,
+	CONFIG_ALSPS_REG,
 };
 
 #define ID_REAR_ALS     97
@@ -228,6 +222,8 @@ static char g_fold_hall_limit[70] = {0};
 static int g_cct_gain_cali = 0;
 static uint32_t g_multi_offset_level = 0;
 static char g_multi_offset_coef[16] = {0};
+static uint32_t g_alsps_reg_addr = 0;
+static uint32_t g_alsps_reg_val = 0;
 atomic_t utc_suspend;
 
 struct als_info g_als_info;
@@ -404,10 +400,20 @@ static struct panel_node * find_panel(enum panel_id id)
 	}
 	return NULL;
 }
+
+enum PANEL_STAGE {
+	PANEL_PVT,
+	PANEL_DVT,
+	PANEL_EVT,
+	PANEL_T0,
+	PANEL_DEFAULT,
+};
+
 static void choose_special_gold_cct_value(int support_panel)
 {
 	int ret = 0;
 	uint32_t gold_cct[6] = {0};/*r,g,b,c,w,f*/
+	unsigned int panel_stage;
 	char als_panel[MAX_SIZE] = {0};
 	struct panel_node *p_node = NULL;
 
@@ -419,7 +425,31 @@ static void choose_special_gold_cct_value(int support_panel)
 
 	snprintf(als_panel, MAX_SIZE, "als_panel_%s", p_node->lcm_name);
 	/*get 3000k gold ch*/
-	ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_3k", gold_cct);
+	ret = oplus_get_dts_feature(parent_node, "light", "panel_stage", &panel_stage);
+	if (ret < 0) {
+		panel_stage = PANEL_DEFAULT;
+	}
+	switch(panel_stage) {
+	case PANEL_T0:
+		ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_3k_t0", gold_cct);
+		break;
+	case PANEL_EVT:
+		ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_3k_evt", gold_cct);
+		break;
+	case PANEL_DVT:
+		ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_3k_dvt", gold_cct);
+		break;
+	case PANEL_PVT:
+		ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_3k_pvt", gold_cct);
+		break;
+	default:
+		ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_3k", gold_cct);
+		break;
+	}
+	if (ret < 0) {
+		DEVINFO_LOG("panel stage get gold_cct_3k fail, try get default gold_cct_3k\n");
+		ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_3k", gold_cct);
+	}
 	if (ret < 0) {
 		DEVINFO_LOG("gold_cct_3k fail\n");
 		return;
@@ -435,7 +465,27 @@ static void choose_special_gold_cct_value(int support_panel)
 
 	/*get 6000k gold ch*/
 	memset(gold_cct, 0, sizeof(gold_cct));
-	ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_6k", gold_cct);
+	switch(panel_stage) {
+	case PANEL_T0:
+		ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_6k_t0", gold_cct);
+		break;
+	case PANEL_EVT:
+		ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_6k_evt", gold_cct);
+		break;
+	case PANEL_DVT:
+		ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_6k_dvt", gold_cct);
+		break;
+	case PANEL_PVT:
+		ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_6k_pvt", gold_cct);
+		break;
+	default:
+		ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_6k", gold_cct);
+		break;
+	}
+	if (ret < 0) {
+		DEVINFO_LOG("panel stage get gold_cct_6k fail, try get default gold_cct_6k\n");
+		ret = oplus_get_dts_feature(parent_node, als_panel, "gold_cct_6k", gold_cct);
+	}
 	if (ret < 0) {
 		DEVINFO_LOG("gold_cct_6k fail\n");
 		return;
@@ -470,8 +520,33 @@ static void get_front_cct_feature(void)
 	if (support_panel > 0) {
 		choose_special_gold_cct_value(support_panel);
 	} else {
+		unsigned int panel_stage;
 		/*get 3000k gold ch*/
-		ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_3k", gold_cct);
+		ret = oplus_get_dts_feature(parent_node, "light", "panel_stage", &panel_stage);
+		if (ret < 0) {
+			panel_stage = PANEL_DEFAULT;
+		}
+		switch(panel_stage) {
+		case PANEL_T0:
+			ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_3k_t0", gold_cct);
+			break;
+		case PANEL_EVT:
+			ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_3k_evt", gold_cct);
+			break;
+		case PANEL_DVT:
+			ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_3k_dvt", gold_cct);
+			break;
+		case PANEL_PVT:
+			ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_3k_pvt", gold_cct);
+			break;
+		default:
+			ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_3k", gold_cct);
+			break;
+		}
+		if (ret < 0) {
+			DEVINFO_LOG("panel stage get gold_cct_3k fail, try get default gold_cct_3k\n");
+			ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_3k", gold_cct);
+		}
 		if (ret < 0) {
 			DEVINFO_LOG("gold_cct_3k fail\n");
 			return;
@@ -487,7 +562,27 @@ static void get_front_cct_feature(void)
 
 		/*get 6000k gold ch*/
 		memset(gold_cct, 0, sizeof(gold_cct));
-		ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_6k", gold_cct);
+		switch(panel_stage) {
+		case PANEL_T0:
+			ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_6k_t0", gold_cct);
+			break;
+		case PANEL_EVT:
+			ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_6k_evt", gold_cct);
+			break;
+		case PANEL_DVT:
+			ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_6k_dvt", gold_cct);
+			break;
+		case PANEL_PVT:
+			ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_6k_pvt", gold_cct);
+			break;
+		default:
+			ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_6k", gold_cct);
+			break;
+		}
+		if (ret < 0) {
+			DEVINFO_LOG("panel stage get gold_cct_6k fail, try get default gold_cct_6k\n");
+			ret = oplus_get_dts_feature(parent_node, "light", "gold_cct_6k", gold_cct);
+		}
 		if (ret < 0) {
 			DEVINFO_LOG("gold_cct_6k fail\n");
 			return;
@@ -1063,6 +1158,9 @@ static int sensor_feature_read_func(struct seq_file *s, void *v)
 	case SAR_REG_VALUE:
 		seq_printf(s, "0x%x", g_reg_value);
 		break;
+	case CONFIG_ALSPS_REG:
+		seq_printf(s, "%d %d", g_alsps_reg_addr, g_alsps_reg_val);
+		break;
 	case DO_MAG_SELFTEST:
 		if (si && si->send_selft_test) {
 			si->send_selft_test(SENSOR_TYPE_MAGNETIC_FIELD, &selftest_result);
@@ -1261,6 +1359,12 @@ static ssize_t sensor_feature_write(struct file *filp, const char *ubuf, size_t 
 		case CCT_FACTORY_GAIN_NORMAL:
 			ret = si->send_factory_mode(SENSOR_TYPE_PWM_RGB, 5, &result);
 			break;
+		case CCT_DARK_COUNT_CALI:
+			ret = si->send_factory_mode(SENSOR_TYPE_PWM_RGB, 6, &result);
+			break;
+		case CCT_DARK_DELAY_CALI:
+			ret = si->send_factory_mode(SENSOR_TYPE_PWM_RGB, 7, &result);
+			break;
 		default:
 			DEVINFO_LOG("ivalid sensor mode\n");
 		}
@@ -1278,11 +1382,22 @@ static ssize_t sensor_feature_write(struct file *filp, const char *ubuf, size_t 
 		g_reg_value = val;
 
 		DEVINFO_LOG("g_reg_add = 0x%x g_reg_val = 0x%x\n", g_reg_address, g_reg_value);
+		/*if (si && si->send_reg_config) {
+		 *	ret = si->send_reg_config(SENSOR_TYPE_SAR);
+		 *}
+		 *if (ret < 0) {
+		 *	DEVINFO_LOG("send sar config fail\n");
+		 *}
+		 */
+		break;
+	case CONFIG_ALSPS_REG:
+		sscanf(buf, "%u %u", &g_alsps_reg_addr, &g_alsps_reg_val);
+		DEVINFO_LOG("buf %s, g_alsps_reg_addr = %u g_alsps_reg_val = %u\n", buf, g_alsps_reg_addr, g_alsps_reg_val);
 		if (si && si->send_reg_config) {
-			ret = si->send_reg_config(SENSOR_TYPE_SAR);
+			ret = si->send_reg_config(SENSOR_TYPE_FRONT_CCT, g_alsps_reg_addr, g_alsps_reg_val);
 		}
 		if (ret < 0) {
-			DEVINFO_LOG("send sar config fail\n");
+			DEVINFO_LOG("send alsps config fail\n");
 		}
 		break;
 	default:
@@ -1335,6 +1450,7 @@ static struct proc_node sensor_feature_file[] = {
 	{"cct_gain_cali", CCT_GAIN_CALI},
 	{"multi_offset_level", MULTI_OFFSET_LEVEL},
 	{"multi_offset_coef", MULTI_OFFSET_COEF},
+	{"config_alsps_reg", CONFIG_ALSPS_REG},
 };
 
 static int oplus_sensor_feature_init(void)
@@ -1497,15 +1613,23 @@ static int oplus_devinfo_probe(struct platform_device *pdev)
 	scp_A_register_notify(&scp_ready_notifier);
 	return 0;
 }
+
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0))
+static void oplus_devinfo_remove(struct platform_device *pdev)
+#else /* KERNEL_VERSION(6, 1, 0) */
 static int oplus_devinfo_remove(struct platform_device *pdev)
+#endif /* KERNEL_VERSION(6, 1, 0) */
 {
 	if (g_cali_data) {
 		kfree(g_cali_data);
 		g_cali_data = NULL;
 	}
 
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0))
 	return 0;
+#endif /* KERNEL_VERSION(6, 1, 0) */
 }
+
 static const struct of_device_id of_drv_match[] = {
 	{ .compatible = "oplus,sensor-devinfo"},
 	{},

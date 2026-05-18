@@ -2086,7 +2086,7 @@ static int wcd_mbhc_usbc_ana_event_handler(struct notifier_block *nb,
 	mbhc->usbc_mode = mode;
 	#endif /* OPLUS_ARCH_EXTENDS */
 	#if IS_ENABLED(CONFIG_OPLUS_FEATURE_MM_FEEDBACK)
-	if (mbhc->mbhc_cfg && mbhc->hp_wake_lock) {
+	if (mbhc->mbhc_cfg && mbhc->hp_wake_lock && !(mbhc->fb_ctl & BYPASS_HEADPHONE_FEEDBACK_10009)) {
 		cancel_delayed_work_sync(&mbhc->hp_irq_chk_work);
 		if (mode == TYPEC_ACCESSORY_AUDIO) {
 			__pm_wakeup_event(mbhc->hp_wake_lock, msecs_to_jiffies(WCD_CHECK_PLUG_IN_IRQ_DELAY + 10));
@@ -2331,6 +2331,7 @@ int wcd_mbhc_start(struct wcd_mbhc *mbhc, struct wcd_mbhc_config *mbhc_cfg)
 			pr_err("%s: wakeup_source_register failed\n", __func__);
 		}
 		INIT_DELAYED_WORK(&mbhc->hp_irq_chk_work, wcd_check_plug_irq_fn);
+		mbhc->fb_ctl = 0;
 		#endif /* OPLUS_FEATURE_MM_FEEDBACK */
 	}
 

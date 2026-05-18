@@ -15,6 +15,10 @@
 #if IS_ENABLED(CONFIG_OPLUS_FEATURE_MM_FEEDBACK)
 #include <linux/pm_wakeup.h>
 #define HEADSET_ERR_FB_VERSION    "1.0.0"
+/* add for test audio-kernel err feedback and headphone detect err feedback*/
+#define TEST_KERNEL_FEEDBACK_10047          0x01
+#define TEST_HEADPHONE_FEEDBACK_10009       0x02
+#define BYPASS_HEADPHONE_FEEDBACK_10009     0x04
 #endif
 
 #define TOMBAK_MBHC_NC	0
@@ -689,6 +693,7 @@ struct wcd_mbhc {
 	#endif /* OPLUS_ARCH_EXTENDS */
 
 	#if IS_ENABLED(CONFIG_OPLUS_FEATURE_MM_FEEDBACK)
+	unsigned int fb_ctl;
 	struct delayed_work hp_irq_chk_work;
 	struct wakeup_source *hp_wake_lock;
 	#endif /* OPLUS_FEATURE_MM_FEEDBACK */

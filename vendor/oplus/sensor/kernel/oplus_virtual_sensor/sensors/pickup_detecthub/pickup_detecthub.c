@@ -77,7 +77,7 @@ static int pickup_detect_data_report(struct data_unit_t *input_event)
 	return virtual_sensor_data_report(&event);
 }
 
-static int	pickup_detect_flush_report()
+static int pickup_detect_flush_report(void)
 {
 	return virtual_sensor_flush_report(ID_PICKUP_DETECT);
 }
@@ -170,6 +170,7 @@ static struct virtual_sensor_init_info pickup_detecthub_init_info = {
 
 static int __init pickup_detecthub_init(void)
 {
+	pr_err("%s\n", __func__);
 	virtual_sensor_driver_add(&pickup_detecthub_init_info, ID_PICKUP_DETECT);
 	return 0;
 }

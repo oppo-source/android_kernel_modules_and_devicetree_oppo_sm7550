@@ -1362,7 +1362,26 @@ static void dsi_configure_command_scheduling(struct dsi_ctrl *dsi_ctrl,
 		(dsi_ctrl->current_state.vid_engine_state ==
 					DSI_CTRL_ENGINE_ON)) {
 		sched_line_no = (line_no == 0) ? 1 : line_no;
+#ifdef OPLUS_FEATURE_DISPLAY
+		switch (timing->refresh_rate) {
+			case 60:
+				sched_line_no = dsi_ctrl->host_config.common_config.dma_sched_line_60;
+				break;
+			case 90:
+				sched_line_no = dsi_ctrl->host_config.common_config.dma_sched_line_90;
+				break;
+			case 120:
+				sched_line_no = dsi_ctrl->host_config.common_config.dma_sched_line_120;
+				break;
+			case 30:
+				sched_line_no = dsi_ctrl->host_config.common_config.dma_sched_line_120;
+				break;
+			default:
+				break;
+		}
 
+		oplus_dsi_ctrl_configure_pre(dsi_ctrl, &sched_line_no);
+#endif
 		if (timing) {
 			if (sched_line_no >= timing->v_front_porch)
 				sched_line_no = 1;

@@ -458,7 +458,6 @@ struct chip_data_ft3681 {
 	u32 spi_speed;
 	int extreme_game_report_rate;
 	bool extreme_game_flag;
-	bool water_mode_flag;
 };
 
 

@@ -372,3 +372,11 @@
 		nvmem-cell-names = "ocp_log";
 	};
 };
+
+/*
+ * Each QUP device that's a parent to PMIC must be listed as a critical device
+ * to GCC.
+ */
+&gcc {
+	qcom,critical-devices = <&qupv3_se11_i2c>;
+};

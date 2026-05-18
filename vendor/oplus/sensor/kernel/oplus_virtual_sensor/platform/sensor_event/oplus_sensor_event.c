@@ -65,6 +65,7 @@ int oplus_sensor_input_event(unsigned char handle, const struct oplus_sensor_eve
     wake_up_interruptible(&client->wait);
     return 0;
 }
+EXPORT_SYMBOL_GPL(oplus_sensor_input_event);
 
 static int oplus_sensor_event_fetch_next(struct oplus_sensor_event_client *client,
                    struct oplus_sensor_event *event)
@@ -124,6 +125,7 @@ ssize_t oplus_sensor_event_read(unsigned char handle, struct file *file,
 
     return read;
 }
+EXPORT_SYMBOL_GPL(oplus_sensor_event_read);
 
 unsigned int oplus_sensor_event_poll(unsigned char handle, struct file *file,
                    poll_table *wait)
@@ -140,6 +142,8 @@ unsigned int oplus_sensor_event_poll(unsigned char handle, struct file *file,
 
     return mask;
 }
+EXPORT_SYMBOL_GPL(oplus_sensor_event_poll);
+
 unsigned int oplus_sensor_event_register(unsigned char handle)
 {
     struct  oplus_sensor_event_obj *obj = event_obj;
@@ -162,6 +166,8 @@ unsigned int oplus_sensor_event_register(unsigned char handle)
     init_waitqueue_head(&obj->client[handle].wait);
     return 0;
 }
+EXPORT_SYMBOL_GPL(oplus_sensor_event_register);
+
 unsigned int oplus_sensor_event_deregister(unsigned char handle)
 {
     struct oplus_sensor_event_obj *obj = event_obj;
@@ -169,6 +175,7 @@ unsigned int oplus_sensor_event_deregister(unsigned char handle)
     vfree(obj->client[handle].buffer);
     return 0;
 }
+EXPORT_SYMBOL_GPL(oplus_sensor_event_deregister);
 
 static int __init oplus_sensor_event_entry(void)
 {

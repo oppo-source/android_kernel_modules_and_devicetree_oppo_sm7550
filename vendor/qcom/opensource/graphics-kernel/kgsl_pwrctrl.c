@@ -25,6 +25,10 @@
 
 #define KGSL_MAX_BUSLEVELS	20
 
+#ifndef OPLUS_GPU_CONSTRAINT_LOG
+#define OPLUS_GPU_CONSTRAINT_LOG
+#endif
+
 /* Order deeply matters here because reasons. New entries go on the end */
 static const char * const clocks[KGSL_MAX_CLKS] = {
 	"src_clk",
@@ -76,7 +80,11 @@ static unsigned int _adjust_pwrlevel(struct kgsl_pwrctrl *pwr, int level,
 	unsigned int min_pwrlevel = min_t(unsigned int,
 					pwr->thermal_pwrlevel_floor,
 					pwr->min_pwrlevel);
-
+	#ifdef OPLUS_GPU_CONSTRAINT_LOG
+	if(pwr->thermal_pwrlevel > pwr->max_pwrlevel){
+		dev_warn(kgsl_driver.devp[0]->dev,"kgsl_thermal_pwrlevel %u > pwr->max_pwrlevel %u",pwr->thermal_pwrlevel,pwr->max_pwrlevel);
+	}
+	#endif /* OPLUS_GPU_CONSTRAINT_LOG */
 	/* Ensure that max/min pwrlevels are within thermal max/min limits */
 	max_pwrlevel = min_t(unsigned int, max_pwrlevel,
 					pwr->thermal_pwrlevel_floor);
@@ -180,6 +188,9 @@ done:
 		trace_kgsl_constraint(device, pwr->constraint.type,
 						old_level, 0);
 		/*Invalidate the constraint set */
+		#ifdef OPLUS_GPU_CONSTRAINT_LOG
+			dev_warn(device->dev,"kgsl_constraint_reset ,func: %s,state=0,pwr->constraint.type: %u,old_level:%u,ctx->id: %u",__func__,pwr->constraint.type,old_level,pwr->constraint.owner_id);
+		#endif /* OPLUS_GPU_CONSTRAINT_LOG */
 		pwr->constraint.expires = 0;
 		pwr->constraint.type = KGSL_CONSTRAINT_NONE;
 	}
@@ -308,6 +319,12 @@ void kgsl_pwrctrl_set_constraint(struct kgsl_device *device,
 		kgsl_pwrctrl_pwrlevel_change(device, constraint);
 		/* Trace the constraint being set by the driver */
 		trace_kgsl_constraint(device, pwrc_old->type, constraint, 1);
+		#ifdef OPLUS_GPU_CONSTRAINT_LOG
+		/* Only print when constraint is lower than highest freq */
+		if (constraint != 0) {
+			dev_warn(device->dev, "kgsl_constraint:constraint_value=%u status=1,context->id:%u ,type: %u", constraint,id,pwrc_old->type);
+		}
+		#endif /* OPLUS_GPU_CONSTRAINT_LOG */
 	} else if (pwrc_old->type == pwrc->type) {
 		pwrc_old->owner_id = id;
 		pwrc_old->owner_timestamp = ts;
@@ -345,6 +362,12 @@ static ssize_t thermal_pwrlevel_store(struct device *dev,
 		return ret;
 
 	ret = kgsl_pwrctrl_set_thermal_limit(device, level);
+	#ifdef OPLUS_GPU_CONSTRAINT_LOG
+	/* Only print when constraint is lower than highest freq */
+	if (level != 0) {
+		dev_warn(device->dev, "kgsl_constraint_thermal_pwrlevel_store:constraint_value=%u status=1", level);
+	}
+	#endif /* OPLUS_GPU_CONSTRAINT_LOG */
 	if (ret)
 		return ret;
 
